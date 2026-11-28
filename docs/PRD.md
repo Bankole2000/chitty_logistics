@@ -1,7 +1,8 @@
 # Product Requirements Document
 
-Status: Draft | Owner: @bankole2000 | Version: 0.4 | Last updated: 2026-11-27
+Status: Draft | Owner: @bankole2000 | Version: 0.5 | Last updated: 2026-11-28
 References: FEATURES.md (users U-, resources R-, surfaces S-, journeys J-, features FT-)
+<!-- review:focus FR-019, "Staff roles" -->
 
 FEATURES.md feeds this document. When features are approved or changed there, the requirements below are updated to match, and each requirement lists the features it covers.
 
@@ -16,7 +17,7 @@ The user list (U-) lives in FEATURES.md. Summarize here who they are and what ea
 - **Customers (U-01)** need to book a ride quickly, see the price before booking, check the driver and car before getting in, follow the trip and pay easily.
 - **Drivers (U-02)** need a simple application, a steady flow of ride offers, clear trip steps and correct, on-time payouts.
 - **Operations agents (U-03)** need to approve drivers and vehicles, see every active ride and vehicle live, step in on rides and answer support tickets.
-- **Admins (U-04)**, including management, HR and finance, need to manage staff accounts, prices and service areas, see how the business is doing and approve driver payouts.
+- **Admins (U-04)**, including management and finance, need to manage staff accounts, prices and service areas, see how the business is doing and approve driver payouts.
 - **The system (U-05)** calculates fares and earnings, matches rides, sends notifications and runs scheduled jobs; **the payment provider (U-06)** confirms payments and sends payouts; **trusted contacts (U-07)** follow a shared trip.
 
 ## Platforms
@@ -65,7 +66,7 @@ Values marked *configurable* are settings with a default (environment variable o
 | FR-016 | FT-031, FT-032 | Approved drivers go online and offline; the positions of online drivers are recorded at an interval (configurable). | Only approved drivers can go online; an online driver's position is available for matching and tracking. | Must |
 | FR-017 | FT-035, FT-036 | Drivers start the trip at pickup and complete it at drop-off; the final fare is shown to both parties. | A started ride shows "In progress" to both parties; a completed ride shows the final fare and requests payment. | Must |
 | FR-018 | FT-040, FT-070, FT-071, FT-072, FT-073, FT-074 | Drivers' earnings are fares less Chitty's commission (configurable); payouts are created per period (configurable, default weekly), approved by finance staff and paid through the payment provider. | Each driver sees their earnings and payouts; a payout approved by finance is sent and marked paid when the provider confirms. | Must |
-| FR-019 | FT-044, FT-062, FT-063, FT-064 | Staff sign in with email, password and a second factor; admins create and archive staff accounts with roles (operations, admin, finance, HR). | A staff member sees only what their role allows; an archived staff member can't sign in. | Must |
+| FR-019 | FT-044, FT-062, FT-063, FT-064 | Staff sign in with email, password and a second factor; admins create and archive staff accounts with roles, which admins define (seeded: operations, admin, finance). | A staff member sees only what their role allows; an archived staff member can't sign in. | Must |
 | FR-020 | FT-045, FT-046, FT-047, FT-048 | Operations agents review driver applications, approve or decline them with reasons, and suspend or reinstate drivers. | An approved driver can go online; a declined driver sees the reason; a suspended driver goes offline until reinstated. | Must |
 | FR-021 | FT-050 | Operations agents suspend and reinstate customer accounts. | A suspended customer can't book until reinstated. | Should |
 | FR-022 | FT-049 | Every staff action that changes a driver, customer, ride, payment, fare rule, payout or staff account is recorded in an audit log. | Each such change has an audit entry naming who, what, when and the reason. | Must |
@@ -104,7 +105,7 @@ Resources (R-) in FEATURES.md are the main glossary terms; define them here once
 - Immediate ride: a ride requested for pickup now, within one state.
 - Scheduled ride: a ride booked for a later date and time, at least the minimum lead time ahead.
 - Inter-state ride: a scheduled ride between states on a route Chitty offers.
-- Operations agent: a staff member with the operations role; admin, finance and HR are other staff roles.
+- Operations agent: a staff member with the operations role; admin and finance are the other seeded staff roles; admins can define more.
 
 ## Non-functional requirements
 - NFR-001: {{Performance target and measurement}}
@@ -116,7 +117,6 @@ Resources (R-) in FEATURES.md are the main glossary terms; define them here once
 ## Open decisions
 - Drivers' return trips on inter-state rides: whether and how Chitty reimburses them, and whether drivers may set their own seat price on shared departures (drafted as fixed by the route's fare rule). Owner: management. Needed before M3 is planned (J-03, J-06).
 - Cash and commission: how Chitty collects its commission on cash trips when a driver's cash exceeds what Chitty owes them. Owner: management. Needed before M2 is planned (J-11).
-- Staff roles: what HR does in the product (not employee records) and whether drivers count as staff. Owner: management. Needed before M1 is planned (J-10).
 - Payment providers: Paystack and OPay are chosen; still open is which provider handles which method (card, transfer, wallet top-ups) and which sends driver payouts. Owner: @bankole2000. Needed before M2 is planned (J-02, J-11).
 - Email provider for staff invitations (and later other email): not chosen. Until it is, invitations are delivered only in development (logged); other environments refuse to invite staff (TASK-006, `InvitationSender` in apps/api). Owner: @bankole2000. Needed before staff are invited in staging or production (J-10).
 - Data protection under the Nigeria Data Protection Act 2023: retention periods and consent for personal data, location history and NIN (`review:privacy`). Owner: {{owner}}. Needed by {{date}}.
