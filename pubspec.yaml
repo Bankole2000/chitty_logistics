@@ -1,0 +1,11 @@
+# Dart pub workspace for the Flutter apps and Dart packages (ADR-001). Run `dart pub get`
+# (or `flutter pub get`) here once; it resolves every member into one pubspec.lock.
+# The Flutter SDK version is pinned in .fvmrc.
+name: chitty_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+workspace:
+  - packages/api-client-dart
