@@ -1,0 +1,33 @@
+meta {
+  name: Sign-in
+  type: http
+  seq: 2
+}
+
+docs {
+  Signs in with DRIVER_PHONE and the code from "Sign-in code" (DRIVER_CODE from your
+  environment). Stores the session token for driver requests.
+}
+
+post {
+  url: {{baseUrl}}/driver/sign-in
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "phone": "{{process.env.DRIVER_PHONE}}",
+    "code": "{{process.env.DRIVER_CODE}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 200) {
+    bru.setVar("driverSessionToken", res.body.token);
+  }
+}
+
+assert {
+  res.status: eq 200
+}
