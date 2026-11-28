@@ -46,6 +46,7 @@ pub const GENERATE_COMMAND: &str =
         crate::staff::edit_role,
         crate::staff::archive,
         crate::staff::restore,
+        crate::audit::search::list,
     ),
     components(schemas(ErrorBody, ErrorDetail, Health)),
     modifiers(&StaffSessionScheme),
@@ -53,6 +54,7 @@ pub const GENERATE_COMMAND: &str =
         (name = "health", description = "Liveness of the api and its database"),
         (name = "staff-auth", description = "Staff sign-in with email, password and an authenticator code; sessions and sign-out"),
         (name = "staff", description = "Staff accounts: invite with a role, change roles, archive and restore (admins)"),
+        (name = "audit", description = "The audit log: who changed which record, how, when and why (admins)"),
     ),
 )]
 pub struct ApiDoc;

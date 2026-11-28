@@ -73,6 +73,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .merge(auth::sign_in::routes())
         .merge(staff::routes())
+        .merge(audit::search::routes())
         // The sign-in layer: turns a valid session token into a StaffIdentity.
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

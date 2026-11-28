@@ -16,6 +16,135 @@
     }
   ],
   "paths": {
+    "/audit-entries": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Search the audit log by staff member, record and date",
+        "description": "Audit entries newest first (by time, then id), optionally filtered by the staff member who made the change (`actor_id`), the kind of record (`record_type`), one record (`record_type` with `record_id`) and a time range (`from` and `to`, both inclusive, ISO 8601 date-times with a time zone). Filters combine. Paginated with `limit` (default 50, at most `AUDIT_PAGE_MAX`, default 200) and `cursor` (the previous page's `next_cursor`); across pages every entry appears once. Entries cannot be changed or deleted. Needs `audit.view`.",
+        "operationId": "audit_entries_list",
+        "parameters": [
+          {
+            "name": "actor_id",
+            "in": "query",
+            "description": "Only entries by this staff member (the actor's id).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_type",
+            "in": "query",
+            "description": "Only entries about this kind of record, e.g. `staff`, `driver`, `fare_rule`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "staff"
+          },
+          {
+            "name": "record_id",
+            "in": "query",
+            "description": "Only entries about this record; needs `record_type`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only entries at or after this time (ISO 8601 / RFC 3339 date-time with offset, e.g.\n`2026-11-01T00:00:00Z`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only entries at or before this time (ISO 8601 / RFC 3339 date-time with offset).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries per page: 1 to `AUDIT_PAGE_MAX` (default 200); default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 50
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page; omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of matching entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEntryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `audit.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a bad `actor_id`, `from`, `to`, `limit` or `cursor`, `to` before `from`, or `record_id` without `record_type` (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -896,6 +1025,145 @@
   },
   "components": {
     "schemas": {
+      "AuditActor": {
+        "type": "object",
+        "description": "The staff member who made a change.",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "ada@example.com"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Ada Obi"
+          }
+        }
+      },
+      "AuditEntryPage": {
+        "type": "object",
+        "description": "A page of audit entries.",
+        "required": [
+          "entries",
+          "next_cursor"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEntry"
+            },
+            "description": "Matching entries, newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page."
+          }
+        }
+      },
+      "AuditLogEntry": {
+        "type": "object",
+        "description": "One audit entry: who changed which record, how, when and why.",
+        "required": [
+          "id",
+          "actor",
+          "action",
+          "record",
+          "reason",
+          "request_id",
+          "created_at",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "What was done, e.g. `staff.archive`.",
+            "example": "staff.archive"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditActor",
+                "description": "Who made the change; null for changes made by the system."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The recorded state after the change; null when the record was removed."
+          },
+          "before": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The recorded state before the change; null when the record was created."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the change was made."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, as given by the staff member; null when none was given."
+          },
+          "record": {
+            "$ref": "#/components/schemas/AuditRecord"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `x-request-id` of the request that made the change, linking it to the logs."
+          }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "description": "The record a change was made to.",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The record's id within its kind."
+          },
+          "type": {
+            "type": "string",
+            "description": "The kind of record, e.g. `staff`, `driver`, `fare_rule`.",
+            "example": "staff"
+          }
+        }
+      },
       "ChallengeResponse": {
         "type": "object",
         "required": [
@@ -1336,6 +1604,10 @@
     {
       "name": "staff",
       "description": "Staff accounts: invite with a role, change roles, archive and restore (admins)"
+    },
+    {
+      "name": "audit",
+      "description": "The audit log: who changed which record, how, when and why (admins)"
     }
   ]
 }

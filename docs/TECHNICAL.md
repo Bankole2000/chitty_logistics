@@ -69,6 +69,7 @@ Start from the resources (R-) in FEATURES.md: each stored resource becomes an en
 | API-STAFF-09 | `PATCH /staff/{id}` | `{role, reason?}` → `StaffMember`; replaces the roles | `staff.edit_role`. 404, 409 `last_admin`, 422 `invalid_request` | FR-019, FR-022 |
 | API-STAFF-10 | `POST /staff/{id}/archive` | `{reason}` → `StaffMember`; revokes every session, ends invitations | `staff.archive`. 404, 409 `cannot_archive_self` / `last_admin` / `already_archived`, 422 `invalid_request` | FR-019, FR-022 |
 | API-STAFF-11 | `POST /staff/{id}/restore` | `{reason}` → `StaffMember` (`active` if enrolled, else `invited`) | `staff.restore`. 404, 409 `not_archived`, 422 `invalid_request` | FR-019, FR-022 |
+| API-AUDIT-01 | `GET /audit-entries` | Query `actor_id?, record_type?, record_id?` (needs `record_type`), `from?, to?` (RFC 3339, inclusive), `limit?` (default 50, max `AUDIT_PAGE_MAX` = 200), `cursor?` → `{entries: [{id, actor: {id, name, email} \| null, action, record: {type, id}, reason, request_id, created_at, before, after}], next_cursor}`; newest first, keyset cursor on `(created_at, id)` | `audit.view`. 401 `unauthenticated`, 403 `forbidden`, 422 `invalid_request` (`details.fields`) | FR-023 |
 
 {{External integrations, timeouts, retries, idempotency, events/workflows where needed}}
 
