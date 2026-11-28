@@ -149,6 +149,16 @@ The OpenAPI 3.1 spec and Bruno collection for the api, in packages/api-contract.
 - Bruno collection: open `packages/api-contract/bruno/` in Bruno and pick the `local` environment (http://127.0.0.1:18081), or run it with the Bruno CLI: `cd packages/api-contract/bruno` then `npx @usebruno/cli run --env local` (with the api running)
 - Lint, typecheck, build: covered by the api block
 
+### api-client-ts
+The typed TypeScript client for the Vue apps, in packages/api-client-ts (pnpm workspace; Node pinned in `.node-version`, pnpm in the root `package.json`). Run from the repository root.
+- Install: `pnpm install` (the whole workspace; CI uses `pnpm install --frozen-lockfile`)
+- Generate: `pnpm --filter @chitty/api-client-ts generate` (writes `src/schema.ts` from packages/api-contract/openapi.json itself; never redirect the output). Run it after every change to openapi.json
+- Check: `pnpm --filter @chitty/api-client-ts check` (exits non-zero when `src/schema.ts` is out of date with openapi.json)
+- Test: `pnpm --filter @chitty/api-client-ts test` (Vitest, mocked fetch; no api needed)
+- Lint: N/A (the generated-file check above stands in until the Vue apps add a linter)
+- Typecheck: `pnpm --filter @chitty/api-client-ts typecheck`
+- Build: N/A (the Vue apps bundle its TypeScript source)
+
 ### worker
 - Run locally: {{command}}
 - Test: {{command}}

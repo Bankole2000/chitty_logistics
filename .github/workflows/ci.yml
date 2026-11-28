@@ -41,6 +41,7 @@ jobs:
     outputs:
       api: ${{ steps.filter.outputs['api'] }}
       api-contract: ${{ steps.filter.outputs['api-contract'] }}
+      api-client-ts: ${{ steps.filter.outputs['api-client-ts'] }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -63,6 +64,15 @@ jobs:
               - *shared
               - 'apps/api/**'
               - 'packages/api-contract/**'
+            # The pnpm workspace root and the contract the client is generated from.
+            api-client-ts:
+              - 'packages/api-client-ts/**'
+              - 'packages/api-contract/openapi.json'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.node-version'
+              - '.github/workflows/ci.yml'
 
   api:
     needs: changes
@@ -118,6 +128,29 @@ jobs:
       - name: Every path and method in the spec has a Bruno request
         run: cargo test -p api --test contract
 
+  # The typed TypeScript client must match openapi.json (packages/api-client-ts/AGENTS.md).
+  # Node comes from .node-version and pnpm from packageManager in package.json.
+  api-client-ts:
+    needs: changes
+    if: needs.changes.outputs['api-client-ts'] == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - name: Enable the pnpm version pinned in package.json
+        run: npm install --global corepack@latest && corepack enable && pnpm --version
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Generated client is up to date with openapi.json
+        run: pnpm --filter @chitty/api-client-ts check
+      - name: Typecheck
+        run: pnpm --filter @chitty/api-client-ts typecheck
+      - name: Test
+        run: pnpm --filter @chitty/api-client-ts test
+
   # Repository-wide checks: cheap, so they run on every PR. ubuntu-latest ships Node.
   repo:
     runs-on: ubuntu-latest
@@ -131,7 +164,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, repo, api, api-contract]
+    needs: [changes, repo, api, api-contract, api-client-ts]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
