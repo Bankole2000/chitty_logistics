@@ -1,0 +1,24 @@
+meta {
+  name: List routes
+  type: http
+  seq: 6
+}
+
+docs {
+  Every inter-state route, deactivated ones included; offered says whether it can be
+  booked now. Needs service_area.edit or fare_rule.edit.
+}
+
+get {
+  url: {{baseUrl}}/service-areas/routes
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}

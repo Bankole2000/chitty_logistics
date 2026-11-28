@@ -46,6 +46,14 @@ pub const GENERATE_COMMAND: &str =
         crate::staff::edit_role,
         crate::staff::archive,
         crate::staff::restore,
+        crate::service_areas::list_admin_areas,
+        crate::service_areas::edit_state,
+        crate::service_areas::list_cities,
+        crate::service_areas::create_city,
+        crate::service_areas::edit_city,
+        crate::service_areas::list_routes,
+        crate::service_areas::create_route,
+        crate::service_areas::edit_route,
     ),
     components(schemas(ErrorBody, ErrorDetail, Health)),
     modifiers(&StaffSessionScheme),
@@ -53,6 +61,7 @@ pub const GENERATE_COMMAND: &str =
         (name = "health", description = "Liveness of the api and its database"),
         (name = "staff-auth", description = "Staff sign-in with email, password and an authenticator code; sessions and sign-out"),
         (name = "staff", description = "Staff accounts: invite with a role, change roles, archive and restore (admins)"),
+        (name = "service-areas", description = "Where Chitty operates: imported official boundaries (geoBoundaries, CC BY 4.0), served states, cities as groups of LGAs, and inter-state routes"),
     ),
 )]
 pub struct ApiDoc;

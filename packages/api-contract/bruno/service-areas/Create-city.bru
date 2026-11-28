@@ -1,0 +1,40 @@
+meta {
+  name: Create city
+  type: http
+  seq: 4
+}
+
+docs {
+  Creates a city from LGAs of one state (run "List admin areas" first to set lgaCode1..3).
+  An LGA of another state is refused with 422, one already in an active city with 409
+  lga_in_other_city. Stores cityId. Needs service_area.edit.
+}
+
+post {
+  url: {{baseUrl}}/service-areas/cities
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "name": "Lagos",
+    "state_code": "NG-LA",
+    "lga_codes": ["{{lgaCode1}}", "{{lgaCode2}}", "{{lgaCode3}}"],
+    "reason": "First city"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("cityId", res.body.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
