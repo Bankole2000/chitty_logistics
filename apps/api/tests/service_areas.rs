@@ -59,7 +59,17 @@ async fn import_fixture(db: &PgPool) {
 
 /// An active staff member whose only role holds `permissions`, with a session token.
 async fn staff_with(db: &PgPool, permissions: &[&str]) -> String {
-    let role = format!("test_{}", Uuid::new_v4().simple());
+    // Role keys allow only `[a-z_]` (roles_key_check), so map the UUID's digits to letters.
+    let suffix: String = Uuid::new_v4()
+        .simple()
+        .to_string()
+        .chars()
+        .map(|c| match c.to_digit(10) {
+            Some(d) => char::from(b'g' + d as u8),
+            None => c,
+        })
+        .collect();
+    let role = format!("test_{suffix}");
     sqlx::query("INSERT INTO roles (key, name) VALUES ($1, 'Test')")
         .bind(&role)
         .execute(db)
