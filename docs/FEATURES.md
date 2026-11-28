@@ -1,7 +1,8 @@
 # Features
 
-Status: Draft | Owner: @bankole2000 | Version: 0.5 | Last updated: 2026-11-26
+Status: Draft | Owner: @bankole2000 | Version: 0.6 | Last updated: 2026-11-28
 References: PRD.md (requirements FR-), ROADMAP.md (milestones)
+<!-- review:focus FT-118, FT-063, FT-068, R-14, R-25, "Staff roles" -->
 <!-- review:ignore-columns Requirements, Milestone, Status -->
 
 ## How this file works
@@ -25,7 +26,7 @@ Kinds: `person`, `app` (another program using the product), `agent` (a script or
 | U-01 | Customer | person | Books rides in Nigeria, now or in advance, within a state or between states; pays, tracks the driver and rates the trip. | Must |
 | U-02 | Driver | person | Applies with their documents and vehicle, takes ride offers, completes trips and is paid their earnings. | Must |
 | U-03 | Operations agent | person | Chitty staff handling customer and driver support, driver and vehicle approvals, and live tracking of rides and vehicles. | Must |
-| U-04 | Admin | person | Chitty management, HR and finance staff: staff accounts, pricing, service areas, reports and driver payouts. | Must |
+| U-04 | Admin | person | Chitty management and finance staff: staff accounts, pricing, service areas, reports and driver payouts. | Must |
 | U-05 | System | system | The product itself: checks on every request, fare and earnings calculations, ride matching, notifications and scheduled jobs. | Must |
 | U-06 | Payment provider | app | The payment gateway (vendor to be chosen) that takes card and transfer payments, confirms them by callback and sends payouts. | Must |
 | U-07 | Trusted contact | person | Someone a customer shares a live trip with; has no Chitty account. | Should |
@@ -86,17 +87,18 @@ Kinds: `stored` (kept in the database) or `derived` (calculated from stored data
 | R-11 | Support ticket | stored | — | An issue raised by a customer or driver, optionally linked to a ride: messages, status and assigned agent. |
 | R-12 | Payout | stored | R-02 | A driver's settlement for a payout period: earnings, commission, cash already collected, amount, bank account and status. |
 | R-13 | Driver earnings | derived | R-02 | Per trip and per period: fares less Chitty's commission, with cash collected shown separately. |
-| R-14 | Staff account | stored | — | An operations or admin user: name, email, role (operations, admin, finance, HR) and status. |
+| R-14 | Staff account | stored | — | An operations or admin user: name, email, role (one of the roles admins define, R-25) and status. |
 | R-15 | Notification | stored | — | A push, SMS or email message sent to a customer, driver or staff member, with delivery status. |
 | R-16 | Audit entry | stored | — | Who did what to which record and when, for every staff action and every change to money. |
 | R-17 | Business report | derived | — | Rides, revenue, cancellations and active drivers by day and by state. |
-| R-18 | Service area | stored | — | The states and cities Chitty serves, and the inter-state routes it offers. |
+| R-18 | Service area | stored | — | The states and cities Chitty serves, and the inter-state routes it offers. Boundaries of states and local government areas are imported from open data; a city is a named group of local government areas. |
 | R-19 | SOS alert | stored | R-05 | An emergency alert raised during a ride: who raised it, live location, status and resolution notes. |
 | R-20 | Delivery order | stored | R-01 | A dispatch or delivery job: pickup, drop-off, package details, recipient and proof of delivery. |
 | R-21 | Assistant connection | stored | — | Permission a customer or staff member gives an AI assistant: who granted it, what it may do (e.g. view rides, book, cancel; read-only for staff), when it was created and last used, and whether it has been revoked. |
 | R-22 | Shared departure | stored | R-02 | A driver's offer of seats between states: route, departure date and time window, vehicle, seats offered and left, price per seat and status. |
 | R-23 | Seat booking | stored | R-22 | A customer's booking of one or more seats on a shared departure: seats, pickup point, status and payment (R-08). |
 | R-24 | Wallet | stored | R-01 | A customer's Chitty balance: top-ups, ride payments and refunds, with the current balance. |
+| R-25 | Staff role | stored | — | A named set of permissions that admins define, such as operations, admin or finance; each staff account has one. |
 
 ## Surfaces
 Where a feature is offered: one row per app in `apps/` (from the project setup), plus SDKs or other packages people use directly.
@@ -110,7 +112,7 @@ Where a feature is offered: one row per app in `apps/` (from the project setup),
 | S-05 | Operations website (retired) | — | Retired 2026-11-26: merged into S-08, the one website for all staff. | Won't |
 | S-06 | Operations desktop app (retired) | — | Retired 2026-11-26: merged into S-09, the one desktop and mobile app for all staff. | Won't |
 | S-07 | Operations mobile app (retired) | — | Retired 2026-11-26: merged into S-09, the one desktop and mobile app for all staff. | Won't |
-| S-08 | Admin website | apps/admin-web | The website for all staff, with screens by role: operations (support, driver approvals, live tracking) and admin, HR, management and finance (staff, pricing, reports, payouts). | Must |
+| S-08 | Admin website | apps/admin-web | The website for all staff, with screens by role: operations (support, driver approvals, live tracking) and admin, management and finance (staff, roles, pricing, reports, payouts). | Must |
 | S-09 | Admin app | apps/admin-app | One desktop and mobile app for all staff, with the same screens by role as S-08. | Must |
 | S-10 | Admin mobile app (retired) | — | Retired 2026-11-26: merged into S-09, the one desktop and mobile app for all staff. | Won't |
 | S-11 | Platform api | apps/api | The server every app uses: accounts, rides, matching, pricing, payments and live updates. | Must |
@@ -131,7 +133,7 @@ A journey is what one user does to reach a goal, as features in order. The Miles
 | J-07 | Approve drivers and vehicles | U-03 | Only checked drivers and vehicles can take rides | FT-044, FT-045, FT-046, FT-047, FT-048, FT-049, FT-050 | M1 |
 | J-08 | Watch live operations | U-03 | See every active ride and vehicle and step in when needed | FT-051, FT-052, FT-053, FT-054, FT-055 | M3 |
 | J-09 | Support customers and drivers | U-03 | Resolve issues raised about rides and accounts | FT-056, FT-057, FT-058, FT-059, FT-060, FT-061 | M3 |
-| J-10 | Run the business | U-04 | Staff, prices and service areas are set up and the business can be monitored | FT-062, FT-063, FT-064, FT-065, FT-066, FT-067, FT-068, FT-069, FT-113 | M1 |
+| J-10 | Run the business | U-04 | Staff, prices and service areas are set up and the business can be monitored | FT-062, FT-063, FT-064, FT-065, FT-066, FT-067, FT-068, FT-069, FT-113, FT-118 | M1 |
 | J-11 | Pay drivers | U-04 | Drivers are paid their earnings on time and correctly | FT-070, FT-071, FT-072, FT-073, FT-074 | M2 |
 | J-12 | Ride safely | U-01 | Customers and drivers can get help and share their trip during a ride | FT-075, FT-076, FT-077, FT-078, FT-079, FT-080, FT-081 | M5 |
 | J-13 | Verify drivers and watch trips automatically | U-05 | Identity and trip risks are caught without waiting for a report | FT-082, FT-083, FT-084 | M6 |
@@ -207,12 +209,12 @@ A journey is what one user does to reach a goal, as features in order. The Miles
 | FT-060 | U-03 Operations agent | A-24 assigns | R-11 Support ticket | To an operations agent | S-08, S-09 | The ticket shows in that agent's queue | Should | FT-058 | J-09 | FR-026 | approved |
 | FT-061 | U-03 Operations agent | A-30 refunds | R-08 Payment | All or part of a card or transfer payment, with a reason, up to a configurable limit per agent | S-08, S-09 | The customer receives the refund and a notification | Should | FT-016 | J-09 | FR-027 | approved |
 | FT-062 | U-04 Admin | A-08 signs in | R-14 Staff account | Own, with email, password and second factor | S-08, S-09 | The admin sees the screens their role allows | Must | — | J-10 | FR-019 | approved |
-| FT-063 | U-04 Admin | A-01 creates | R-14 Staff account | Operations and admin staff, with a role (operations, admin, finance, HR) | S-08, S-09 | The new staff member receives an invitation and can only use what their role allows | Must | FT-062 | J-10 | FR-019 | approved |
+| FT-063 | U-04 Admin | A-01 creates | R-14 Staff account | Operations and admin staff, with one of the roles admins define (R-25) | S-08, S-09 | The new staff member receives an invitation and can only use what their role allows | Must | FT-062 | J-10 | FR-019 | approved |
 | FT-064 | U-04 Admin | A-04 archives | R-14 Staff account | Staff who have left; can be restored | S-08, S-09 | The person can no longer sign in; their past actions stay in the audit log | Must | FT-063 | J-10 | FR-019 | approved |
 | FT-065 | U-04 Admin | A-03 edits | R-07 Fare rule | Base fare, per kilometre, per minute, minimum fare, cancellation fee, by vehicle class and area; inter-state route prices | S-08, S-09 | New bookings use the new prices; rides already booked keep their price | Must | FT-062 | J-10 | FR-028 | approved |
 | FT-066 | U-04 Admin | A-02 views | R-17 Business report | Rides, revenue, cancellations and active drivers by day and state | S-08, S-09 | The admin sees the figures for a chosen period | Should | FT-062 | J-10 | FR-029 | approved |
 | FT-067 | U-04 Admin | A-06 searches | R-16 Audit entry | By staff member, record and date | S-08, S-09 | The admin sees who changed what and when | Should | FT-049 | J-10 | FR-023 | approved |
-| FT-068 | U-04 Admin | A-03 edits | R-18 Service area | Which states and cities are served and which inter-state routes are offered | S-08, S-09 | Customers can book only in served areas and on offered routes | Must | FT-062 | J-10 | FR-028 | approved |
+| FT-068 | U-04 Admin | A-03 edits | R-18 Service area | Which states and cities are served (cities as groups of local government areas, from imported official boundaries) and which inter-state routes are offered | S-08, S-09 | Customers can book only in served areas and on offered routes | Must | FT-062 | J-10 | FR-028 | approved |
 | FT-069 | U-05 System | A-10 rejects | R-05 Ride | Bookings outside a served area or offered route | S-11 | The customer is told the area or route is not served yet | Must | FT-068 | J-10 | FR-028 | approved |
 | FT-070 | U-05 System | A-25 calculates | R-13 Driver earnings | Per trip: fare less Chitty's configurable commission, with cash collected recorded separately | S-11 | Each completed trip adds its earnings to the driver's current period | Must | FT-036 | J-11 | FR-018 | approved |
 | FT-071 | U-05 System | A-01 creates | R-12 Payout | Per driver, at the end of each configurable payout period (default weekly) | S-11, S-12 | A pending payout exists for each driver with earnings in the period | Must | FT-070 | J-11 | FR-018 | approved |
@@ -262,21 +264,22 @@ A journey is what one user does to reach a goal, as features in order. The Miles
 | FT-115 | U-01 Customer | A-31 tops up | R-24 Wallet | Own wallet, by card or bank transfer through the payment provider | S-01, S-02 | The new balance shows once the provider confirms the payment | Must | FT-003, FT-016 | J-19 | — (new) | proposed |
 | FT-116 | U-01 Customer | A-02 views | R-24 Wallet | Own balance and transactions | S-01, S-02 | The customer sees the balance and every top-up, payment and refund | Must | FT-115 | J-19 | — (new) | proposed |
 | FT-117 | U-01 Customer | A-19 pays | R-08 Payment | Own ride or seat booking, from the wallet balance | S-01, S-02 | The fare is taken from the balance and a receipt is shown; a balance that is too low is refused with the amount missing | Must | FT-115, FT-036 | J-19 | — (new) | proposed |
+| FT-118 | U-04 Admin | A-03 edits | R-25 Staff role | Roles and the permissions each grants: add, rename and archive roles; a role still held by active staff can't be archived | S-08, S-09 | Staff holding a changed role can use only what it now allows, at once | Must | FT-063 | J-10 | — (new) | proposed |
 
 ## Coverage matrix
 Generated from the Features table (approved and proposed features only); don't edit it by hand. Each cell lists the actions a user can take on a resource. An empty cell is not an error, but it is worth a look: who can change or remove this resource?
 
 <!-- matrix:start -->
-| User \ Resource | Customer account | Driver profile | Driver document | Vehicle | Ride | Fare estimate | Fare rule | Payment | Driver location | Rating | Support ticket | Payout | Driver earnings | Staff account | Notification | Audit entry | Business report | Service area | SOS alert | Delivery order | Assistant connection | Shared departure | Seat booking | Wallet |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| U-01 Customer | creates, signs in, edits, signs out, removes |  |  |  | requests, views, cancels, schedules, shares | views |  | pays | tracks | rates | creates |  |  |  |  |  |  |  | creates | creates | creates, removes | views | creates, cancels | tops up, views |
-| U-02 Driver |  | creates, views, signs in, edits | creates | creates | accepts, declines, starts, completes, cancels, views |  |  | edits |  | rates | creates | views | views |  |  |  |  |  | creates | accepts, completes |  | creates, starts, completes, cancels | views |  |
-| U-03 Operations agent | suspends | views, approves, declines, suspends |  |  | searches, filters, assigns, cancels |  |  | refunds | tracks |  | views, edits, assigns |  |  | signs in |  |  |  |  | views, edits |  | creates, removes |  |  |  |
-| U-04 Admin |  |  |  |  |  |  | edits |  |  |  |  | views, approves |  | signs in, creates, archives |  | searches | views | edits |  |  |  |  |  |  |
-| U-05 System | verifies | verifies | verifies |  | matches, assigns, rejects, verifies | calculates |  |  | records |  |  | creates | calculates |  | notifies | records |  |  | creates |  | rejects |  | rejects |  |
-| U-06 Payment provider |  |  |  |  |  |  |  | edits |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| U-07 Trusted contact |  |  |  |  | views |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| U-08 AI assistant |  |  |  |  | requests, schedules, views, cancels, searches | views |  |  |  |  | views |  |  |  |  |  | views |  |  |  |  |  |  |  |
+| User \ Resource | Customer account | Driver profile | Driver document | Vehicle | Ride | Fare estimate | Fare rule | Payment | Driver location | Rating | Support ticket | Payout | Driver earnings | Staff account | Notification | Audit entry | Business report | Service area | SOS alert | Delivery order | Assistant connection | Shared departure | Seat booking | Wallet | Staff role |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U-01 Customer | creates, signs in, edits, signs out, removes |  |  |  | requests, views, cancels, schedules, shares | views |  | pays | tracks | rates | creates |  |  |  |  |  |  |  | creates | creates | creates, removes | views | creates, cancels | tops up, views |  |
+| U-02 Driver |  | creates, views, signs in, edits | creates | creates | accepts, declines, starts, completes, cancels, views |  |  | edits |  | rates | creates | views | views |  |  |  |  |  | creates | accepts, completes |  | creates, starts, completes, cancels | views |  |  |
+| U-03 Operations agent | suspends | views, approves, declines, suspends |  |  | searches, filters, assigns, cancels |  |  | refunds | tracks |  | views, edits, assigns |  |  | signs in |  |  |  |  | views, edits |  | creates, removes |  |  |  |  |
+| U-04 Admin |  |  |  |  |  |  | edits |  |  |  |  | views, approves |  | signs in, creates, archives |  | searches | views | edits |  |  |  |  |  |  | edits |
+| U-05 System | verifies | verifies | verifies |  | matches, assigns, rejects, verifies | calculates |  |  | records |  |  | creates | calculates |  | notifies | records |  |  | creates |  | rejects |  | rejects |  |  |
+| U-06 Payment provider |  |  |  |  |  |  |  | edits |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| U-07 Trusted contact |  |  |  |  | views |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| U-08 AI assistant |  |  |  |  | requests, schedules, views, cancels, searches | views |  |  |  |  | views |  |  |  |  |  | views |  |  |  |  |  |  |  |  |
 <!-- matrix:end -->
 
 ## Gaps
@@ -287,7 +290,7 @@ Questions found while building the lists that the features don't answer yet. Eac
 - **Payment methods and timing.** Decided 2026-11-26 (docs/reviews/2026-11-26-FEATURES-2.md): the MVP supports every method: cash, card, bank transfer and a Chitty wallet (J-19, proposed). Whether inter-state bookings need a deposit or full payment at booking is an admin setting (FT-113, FT-114, proposed; default none). Payment providers: Paystack and OPay. Still open: which provider handles which method, and which sends payouts.
 - **Cash and commission.** On cash trips the driver holds Chitty's commission. Drafted as deducted from the next payout (FT-037, FT-070). What happens when a driver's cash collected exceeds what Chitty owes them? Deferred 2026-11-26: for management to answer.
 - **Contact between customer and driver.** In-app calling or chat with masked phone numbers is basic safety and isn't drafted yet. Add it as a feature?
-- **Staff roles.** Drafted roles: operations, admin, finance, HR. Answered 2026-11-26: HR in the product does not keep employee records. Deferred for management: what HR does in the product beyond that, and whether drivers count as staff.
+- **Staff roles.** Decided 2026-11-28 by @bankole2000: roles are configurable by admins (FT-118, proposed); the seeded roles are operations, admin and finance, and HR is dropped because the product doesn't manage employees. Drivers are not staff.
 - **Vehicle owners and fleets.** Some drivers drive vehicles owned by someone else (fleet partners). Is a fleet owner a user who adds vehicles and drivers and receives payouts?
 - **Booking for someone else, saved places, promotions, referrals and tips.** None are drafted. Add any as features?
 - **Ratings with consequences.** Should a low average rating put a driver or customer up for review automatically?
