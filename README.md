@@ -139,6 +139,7 @@ Only the Rust apps exist so far; client commands are added with the first client
 - Build: `cargo build -p api --release`
 - First admin: `cargo run -p api -- create-admin --email <email> --name <name>` prints a one-time enrolment token (no default credentials exist); the admin sends it with a new password to `POST /staff/enrolment` and completes sign-in with a code from their authenticator app
 - Other staff: an admin invites them with `POST /staff`; with `API_ENV=development` the invitation token is written to the api log (look for "staff invitation"), and the invited person uses it with `POST /staff/enrolment` like the first admin. Other environments refuse invitations until an email provider is chosen
+- Boundaries (after migrations): `cargo run -p api -- import-boundaries --download` downloads Nigeria's states and LGAs from the pinned geoBoundaries release (CC BY 4.0; needs `curl`), refuses files whose SHA-256 doesn't match, and imports them into `admin_areas`. To import files you already have: `cargo run -p api -- import-boundaries --file <ADM1.geojson> --level state`, then the same with `<ADM2.geojson> --level lga`. Safe to re-run (upserts by code); never commit the data files
 - Migrations: `cargo run -p api -- migrate` (also run on start unless `API_MIGRATE_ON_START=false`); add one as `apps/api/migrations/<YYYYMMDDHHMMSS>_<name>.sql`
 - Contract: after changing a route or schema, regenerate packages/api-contract (see the api-contract block); `cargo test -p api` fails while it is stale
 

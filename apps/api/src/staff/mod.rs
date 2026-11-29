@@ -129,12 +129,12 @@ pub struct StaffList {
 
 // --- Errors ---
 
-fn invalid(field: &'static str, problem: &'static str, message: &str) -> ApiError {
+pub(crate) fn invalid(field: &'static str, problem: &'static str, message: &str) -> ApiError {
     ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request", message)
         .with_details(json!({"fields": {field: problem}}))
 }
 
-fn conflict(code: &'static str, message: &str) -> ApiError {
+pub(crate) fn conflict(code: &'static str, message: &str) -> ApiError {
     ApiError::new(StatusCode::CONFLICT, code, message)
 }
 
@@ -167,7 +167,7 @@ fn delivery_error(e: SendError) -> ApiError {
 // forbidden caller learns nothing from validation errors; these turn a rejection into the
 // standard error afterwards.
 
-fn body<T>(r: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+pub(crate) fn body<T>(r: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
     r.map(|Json(v)| v).map_err(|e| {
         let status = e.status();
         ApiError::new(status, code_for_status(status), e.body_text())
@@ -181,7 +181,7 @@ fn path_id(r: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, ApiError> {
     })
 }
 
-fn required_reason(reason: &str) -> Result<String, ApiError> {
+pub(crate) fn required_reason(reason: &str) -> Result<String, ApiError> {
     match optional_reason(Some(reason))? {
         Some(r) => Ok(r),
         None => Err(invalid(

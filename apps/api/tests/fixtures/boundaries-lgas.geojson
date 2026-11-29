@@ -1,0 +1,36 @@
+{
+  "type": "FeatureCollection",
+  "name": "Synthetic test fixture in the shape of geoBoundaries ADM2 (not real boundaries). Testa (NG-XA) has four 1x1 degree LGAs, Testb (NG-XB) two",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testa South West", "shapeISO": "", "shapeID": "TEST-ADM2-A1", "shapeGroup": "NGA", "shapeType": "ADM2"},
+      "geometry": {"type": "Polygon", "coordinates": [[[3, 6], [4, 6], [4, 7], [3, 7], [3, 6]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testa South East", "shapeISO": "", "shapeID": "TEST-ADM2-A2", "shapeGroup": "NGA", "shapeType": "ADM2"},
+      "geometry": {"type": "Polygon", "coordinates": [[[4, 6], [5, 6], [5, 7], [4, 7], [4, 6]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testa North West", "shapeISO": "", "shapeID": "TEST-ADM2-A3", "shapeGroup": "NGA", "shapeType": "ADM2"},
+      "geometry": {"type": "Polygon", "coordinates": [[[3, 7], [4, 7], [4, 8], [3, 8], [3, 7]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testa North East", "shapeISO": "", "shapeID": "TEST-ADM2-A4", "shapeGroup": "NGA", "shapeType": "ADM2"},
+      "geometry": {"type": "Polygon", "coordinates": [[[4, 7], [5, 7], [5, 8], [4, 8], [4, 7]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testb West", "shapeISO": "", "shapeID": "TEST-ADM2-B1", "shapeGroup": "NGA", "shapeType": "ADM2"},
+      "geometry": {"type": "Polygon", "coordinates": [[[5, 6], [6, 6], [6, 8], [5, 8], [5, 6]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testb East", "shapeISO": null, "shapeID": "TEST-ADM2-B2", "shapeGroup": "NGA", "shapeType": "ADM2"},
+      "geometry": {"type": "MultiPolygon", "coordinates": [[[[6, 6], [7, 6], [7, 8], [6, 8], [6, 6]]]]}
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Edit city
+  type: http
+  seq: 5
+}
+
+docs {
+  Renames a city, replaces its LGAs (lga_codes) or deactivates it (active: false); only
+  the fields given change. Needs service_area.edit.
+}
+
+patch {
+  url: {{baseUrl}}/service-areas/cities/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{cityId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "name": "Lagos Mainland",
+    "reason": "Clearer name"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

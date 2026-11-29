@@ -92,6 +92,17 @@ impl StaffIdentity {
         }
     }
 
+    /// `Ok` when the staff member holds at least one of `permissions`, otherwise 403
+    /// `forbidden`.
+    pub fn require_any(&self, permissions: &[Permission]) -> Result<(), ApiError> {
+        if permissions.iter().any(|p| self.has(*p)) {
+            Ok(())
+        } else {
+            tracing::info!(staff_id = %self.staff_id, ?permissions, "permission denied");
+            Err(ApiError::forbidden())
+        }
+    }
+
     pub fn permissions(&self) -> impl Iterator<Item = Permission> + '_ {
         self.permissions.iter().copied()
     }
