@@ -112,6 +112,621 @@
         ]
       }
     },
+    "/audit-entries": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Search the audit log by staff member, record and date",
+        "description": "Audit entries newest first (by time, then id), optionally filtered by the staff member who made the change (`actor_id`), the kind of record (`record_type`), one record (`record_type` with `record_id`) and a time range (`from` and `to`, both inclusive, ISO 8601 date-times with a time zone). Filters combine. Paginated with `limit` (default 50, at most `AUDIT_PAGE_MAX`, default 200) and `cursor` (the previous page's `next_cursor`); across pages every entry appears once. Entries cannot be changed or deleted. Needs `audit.view`.",
+        "operationId": "audit_entries_list",
+        "parameters": [
+          {
+            "name": "actor_id",
+            "in": "query",
+            "description": "Only entries by this staff member (the actor's id).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_type",
+            "in": "query",
+            "description": "Only entries about this kind of record, e.g. `staff`, `driver`, `fare_rule`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "staff"
+          },
+          {
+            "name": "record_id",
+            "in": "query",
+            "description": "Only entries about this record; needs `record_type`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only entries at or after this time (ISO 8601 / RFC 3339 date-time with offset, e.g.\n`2026-11-01T00:00:00Z`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only entries at or before this time (ISO 8601 / RFC 3339 date-time with offset).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries per page: 1 to `AUDIT_PAGE_MAX` (default 200); default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 50
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page; omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of matching entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEntryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `audit.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a bad `actor_id`, `from`, `to`, `limit` or `cursor`, `to` before `from`, or `record_id` without `record_type` (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/driver/sign-in": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "Sign a driver in with their phone number and code",
+        "description": "Checks the code sent by `POST /driver/sign-in/code` and returns a driver session token, once. Send it as `Authorization: Bearer <token>` to driver endpoints; it is refused after `DRIVER_SESSION_IDLE_TIMEOUT_MINUTES` without use (default 43200, 30 days). The first sign-in with a number creates the driver; later ones reach the same driver. Each code works once and stops working after `DRIVER_OTP_MAX_ATTEMPTS` wrong tries (default 5); wrong codes are also limited per number and per IP address. Needs no authentication.",
+        "operationId": "driver_sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_code`: the code is wrong, expired, already used or replaced by a newer one, or there is no code for the number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: not a Nigerian mobile number (`details.fields.phone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: too many wrong codes; see the `Retry-After` header.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until another attempt is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/sign-in/code": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "Send a sign-in code to a driver's phone",
+        "description": "Sends a 6-digit code by SMS to a Nigerian mobile number (normalised to E.164, `+234…`). The answer is the same whether or not a driver has this number; the driver is created when they first sign in. The code expires after `DRIVER_OTP_TTL_SECONDS` (default 300) and replaces any earlier code for the number. Requests are limited per number (`DRIVER_OTP_REQUESTS_PER_PHONE`) and per IP address (`DRIVER_SIGNIN_MAX_PER_IP`) within `DRIVER_SIGNIN_WINDOW_MINUTES`. Needs no authentication.",
+        "operationId": "driver_sign_in_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The code was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: not a Nigerian mobile number (`details.fields.phone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: too many codes requested; see the `Retry-After` header.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until another request is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`sms_delivery_unavailable`: no SMS provider is configured in this environment. `sms_delivery_failed`: the provider failed. No code was stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/sign-out": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "End the current driver session",
+        "description": "Revokes the driver session whose token the request carries; the token is refused from then on. Other sessions of the same driver are not affected. A staff token is refused.",
+        "operationId": "driver_sign_out",
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid driver session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "driver_session": []
+          }
+        ]
+      }
+    },
+    "/fare-rules": {
+      "get": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "List the fare rules in force",
+        "description": "The version in force of every rule, by class and city; past versions are at `GET /fare-rules/{id}/history`. Needs `fare_rule.edit` or `report.view`.",
+        "operationId": "fare_rules_list",
+        "parameters": [
+          {
+            "name": "vehicle_class_id",
+            "in": "query",
+            "description": "Only the rules of this vehicle class.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "city_id",
+            "in": "query",
+            "description": "Only the rules of this city.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareRuleList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: a malformed query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit` and `report.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "Price a vehicle class in a served city",
+        "description": "Creates the rule and its first version, in force at once. The class must be active and the city served now. One rule per class and city: a pair that has one is refused with 409 `fare_rule_exists` (`details.fare_rule_id`); change that rule instead. Needs `fare_rule.edit`.",
+        "operationId": "fare_rule_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFareRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`fare_rule_exists`: the class already has a rule in this city.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a negative amount, an unknown or inactive class, an unknown or unserved city, or a bad reason (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/fare-rules/{id}": {
+      "patch": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "Change a fare rule's prices",
+        "description": "Ends the version in force and starts a new one at the same instant with the amounts given (the others unchanged). Bookings already priced keep the version they recorded. Changing nothing creates no version and writes no audit entry. Needs `fare_rule.edit`.",
+        "operationId": "fare_rule_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The rule's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditFareRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new version (or the current one, if nothing changed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such rule.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a negative amount or a bad reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/fare-rules/{id}/history": {
+      "get": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "List every version of a fare rule",
+        "description": "Newest first: the first is in force (`valid_to` null), the others are past versions with the time each was in force. Needs `fare_rule.edit` or `report.view`.",
+        "operationId": "fare_rule_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The rule's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareRuleHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit` and `report.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such rule.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -150,6 +765,318 @@
             }
           }
         }
+      }
+    },
+    "/route-prices": {
+      "get": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "List the inter-state route prices in force",
+        "description": "The version in force of every route price; past versions are at `GET /route-prices/{id}/history`. Needs `fare_rule.edit` or `report.view`.",
+        "operationId": "route_prices_list",
+        "parameters": [
+          {
+            "name": "vehicle_class_id",
+            "in": "query",
+            "description": "Only the prices of this vehicle class.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "route_id",
+            "in": "query",
+            "description": "Only the prices of this route.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePriceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: a malformed query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit` and `report.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "Price a vehicle class on an inter-state route",
+        "description": "Creates the route price and its first version, in force at once. The class must be active and the route offered now. One price per class and route: a pair that has one is refused with 409 `route_price_exists` (`details.route_price_id`). Needs `fare_rule.edit`.",
+        "operationId": "route_price_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoutePriceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePrice"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`route_price_exists`: the class already has a price on this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a negative price, an unknown or inactive class, an unknown route or one not offered, or a bad reason (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/route-prices/{id}": {
+      "patch": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "Change an inter-state route price",
+        "description": "Ends the version in force and starts a new one at the same instant. Bookings already priced keep the version they recorded. Setting the price it already has creates no version and writes no audit entry. Needs `fare_rule.edit`.",
+        "operationId": "route_price_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The route price's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRoutePriceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new version (or the current one, if nothing changed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePrice"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such route price.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a negative price or a bad reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/route-prices/{id}/history": {
+      "get": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "List every version of an inter-state route price",
+        "description": "Newest first: the first is in force (`valid_to` null), the others are past versions. Needs `fare_rule.edit` or `report.view`.",
+        "operationId": "route_price_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The route price's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePriceHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit` and `report.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such route price.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
       }
     },
     "/service-areas/cities": {
@@ -1538,6 +2465,217 @@
           }
         ]
       }
+    },
+    "/vehicle-classes": {
+      "get": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "List vehicle classes",
+        "description": "Every class, deactivated ones included. Needs `fare_rule.edit` or `report.view`.",
+        "operationId": "vehicle_classes_list",
+        "responses": {
+          "200": {
+            "description": "The classes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleClassList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit` and `report.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "Add a vehicle class",
+        "description": "The key is a stable identifier clients use and never changes; 409 `vehicle_class_key_taken` if another class has it. Needs `fare_rule.edit`.",
+        "operationId": "vehicle_class_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVehicleClassRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleClass"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vehicle_class_key_taken`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: bad key, name, seat minimum or reason (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/vehicle-classes/{id}": {
+      "patch": {
+        "tags": [
+          "fares"
+        ],
+        "summary": "Rename a vehicle class, change its seat minimum, or deactivate it",
+        "description": "Changes only the fields given; the key never changes. A deactivated class keeps its prices, but no new ones can be set for it. Changing nothing writes no audit entry. Needs `fare_rule.edit`.",
+        "operationId": "vehicle_class_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The class's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditVehicleClassRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The class.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleClass"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such class.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: bad name, seat minimum or reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1600,6 +2738,145 @@
               "$ref": "#/components/schemas/AdminArea"
             },
             "description": "States first, then LGAs, each by name."
+          }
+        }
+      },
+      "AuditActor": {
+        "type": "object",
+        "description": "The staff member who made a change.",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "ada@example.com"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Ada Obi"
+          }
+        }
+      },
+      "AuditEntryPage": {
+        "type": "object",
+        "description": "A page of audit entries.",
+        "required": [
+          "entries",
+          "next_cursor"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEntry"
+            },
+            "description": "Matching entries, newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page."
+          }
+        }
+      },
+      "AuditLogEntry": {
+        "type": "object",
+        "description": "One audit entry: who changed which record, how, when and why.",
+        "required": [
+          "id",
+          "actor",
+          "action",
+          "record",
+          "reason",
+          "request_id",
+          "created_at",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "What was done, e.g. `staff.archive`.",
+            "example": "staff.archive"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditActor",
+                "description": "Who made the change; null for changes made by the system."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The recorded state after the change; null when the record was removed."
+          },
+          "before": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The recorded state before the change; null when the record was created."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the change was made."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, as given by the staff member; null when none was given."
+          },
+          "record": {
+            "$ref": "#/components/schemas/AuditRecord"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `x-request-id` of the request that made the change, linking it to the logs."
+          }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "description": "The record a change was made to.",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The record's id within its kind."
+          },
+          "type": {
+            "type": "string",
+            "description": "The kind of record, e.g. `staff`, `driver`, `fare_rule`.",
+            "example": "staff"
           }
         }
       },
@@ -1693,6 +2970,38 @@
           }
         }
       },
+      "CodeRequest": {
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "A Nigerian mobile number, as typed: `0803 123 4567`, `+234 803 123 4567`, …",
+            "example": "0803 123 4567"
+          }
+        }
+      },
+      "CodeSent": {
+        "type": "object",
+        "required": [
+          "phone",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the code stops working."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The number the code was sent to, in E.164 form.",
+            "example": "+2348031234567"
+          }
+        }
+      },
       "CreateCityRequest": {
         "type": "object",
         "required": [
@@ -1720,6 +3029,92 @@
           "state_code": {
             "type": "string",
             "example": "NG-LA"
+          }
+        }
+      },
+      "CreateFareRuleRequest": {
+        "type": "object",
+        "required": [
+          "vehicle_class_id",
+          "city_id",
+          "base_fare",
+          "per_km",
+          "per_minute",
+          "minimum_fare",
+          "cancellation_fee",
+          "reason"
+        ],
+        "properties": {
+          "base_fare": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Kobo, at least 0.",
+            "example": 50000
+          },
+          "cancellation_fee": {
+            "type": "integer",
+            "format": "int64",
+            "example": 50000
+          },
+          "city_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A city served now (active, in a served state)."
+          },
+          "minimum_fare": {
+            "type": "integer",
+            "format": "int64",
+            "example": 150000
+          },
+          "per_km": {
+            "type": "integer",
+            "format": "int64",
+            "example": 15000
+          },
+          "per_minute": {
+            "type": "integer",
+            "format": "int64",
+            "example": 2000
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          },
+          "vehicle_class_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active vehicle class."
+          }
+        }
+      },
+      "CreateRoutePriceRequest": {
+        "type": "object",
+        "required": [
+          "vehicle_class_id",
+          "route_id",
+          "price",
+          "reason"
+        ],
+        "properties": {
+          "price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Kobo, at least 0.",
+            "example": 2500000
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          },
+          "route_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A route offered now (active, with both states served)."
+          },
+          "vehicle_class_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active vehicle class."
           }
         }
       },
@@ -1776,6 +3171,105 @@
           }
         }
       },
+      "CreateVehicleClassRequest": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "seats_min",
+          "reason"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "At most 50 lowercase letters, digits and `_`, starting with a letter; unique.",
+            "example": "sedan"
+          },
+          "name": {
+            "type": "string",
+            "example": "Sedan"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters.",
+            "example": "Launching sedans"
+          },
+          "seats_min": {
+            "type": "integer",
+            "format": "int32",
+            "example": 4
+          }
+        }
+      },
+      "Driver": {
+        "type": "object",
+        "description": "A driver account.",
+        "required": [
+          "id",
+          "phone",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The verified phone number, E.164.",
+            "example": "+2348031234567"
+          }
+        }
+      },
+      "DriverSessionResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "token_type",
+          "expires_at",
+          "driver"
+        ],
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/Driver"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the session ends if unused; each use moves it forward."
+          },
+          "token": {
+            "type": "string",
+            "description": "Send as `Authorization: Bearer <token>` to driver endpoints. Returned once."
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer"
+          }
+        }
+      },
+      "DriverSignInRequest": {
+        "type": "object",
+        "required": [
+          "phone",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The 6-digit code from the SMS.",
+            "example": "123456"
+          },
+          "phone": {
+            "type": "string",
+            "example": "0803 123 4567"
+          }
+        }
+      },
       "EditCityRequest": {
         "type": "object",
         "required": [
@@ -1812,6 +3306,54 @@
           }
         }
       },
+      "EditFareRuleRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "base_fare": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Kobo, at least 0; each amount is unchanged when omitted."
+          },
+          "cancellation_fee": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "minimum_fare": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "per_km": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          }
+        }
+      },
       "EditRoleRequest": {
         "type": "object",
         "required": [
@@ -1829,6 +3371,25 @@
             "type": "string",
             "description": "The new role key; replaces the account's current roles.",
             "example": "finance"
+          }
+        }
+      },
+      "EditRoutePriceRequest": {
+        "type": "object",
+        "required": [
+          "price",
+          "reason"
+        ],
+        "properties": {
+          "price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Kobo, at least 0.",
+            "example": 2700000
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
           }
         }
       },
@@ -1863,6 +3424,40 @@
           },
           "served": {
             "type": "boolean"
+          }
+        }
+      },
+      "EditVehicleClassRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` deactivates the class, `true` reactivates it; unchanged when omitted."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new name; unchanged when omitted."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          },
+          "seats_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A new seat minimum; unchanged when omitted."
           }
         }
       },
@@ -1958,6 +3553,118 @@
               "null"
             ],
             "description": "The request's `x-request-id` (sent by the client or generated), also returned as a\nresponse header."
+          }
+        }
+      },
+      "FareRule": {
+        "type": "object",
+        "description": "A version of the price of rides of one vehicle class within one city, in kobo.",
+        "required": [
+          "id",
+          "version_id",
+          "vehicle_class_id",
+          "city_id",
+          "base_fare",
+          "per_km",
+          "per_minute",
+          "minimum_fare",
+          "cancellation_fee",
+          "valid_from"
+        ],
+        "properties": {
+          "base_fare": {
+            "type": "integer",
+            "format": "int64",
+            "example": 50000
+          },
+          "cancellation_fee": {
+            "type": "integer",
+            "format": "int64",
+            "example": 50000
+          },
+          "city_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The staff member who set it."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rule's id; the same for every version."
+          },
+          "minimum_fare": {
+            "type": "integer",
+            "format": "int64",
+            "example": 150000
+          },
+          "per_km": {
+            "type": "integer",
+            "format": "int64",
+            "example": 15000
+          },
+          "per_minute": {
+            "type": "integer",
+            "format": "int64",
+            "example": 2000
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this version came into force."
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was replaced; null while in force."
+          },
+          "vehicle_class_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "This version's id: what a booking records to keep its price."
+          }
+        }
+      },
+      "FareRuleHistory": {
+        "type": "object",
+        "required": [
+          "versions"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareRule"
+            },
+            "description": "Every version of the rule, newest first; the first is in force (`valid_to` null)."
+          }
+        }
+      },
+      "FareRuleList": {
+        "type": "object",
+        "required": [
+          "fare_rules"
+        ],
+        "properties": {
+          "fare_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareRule"
+            },
+            "description": "The versions in force now, one per rule."
           }
         }
       },
@@ -2099,6 +3806,91 @@
               "$ref": "#/components/schemas/Route"
             },
             "description": "Every route, deactivated ones included, by origin and destination."
+          }
+        }
+      },
+      "RoutePrice": {
+        "type": "object",
+        "description": "A version of the price of a ride of one vehicle class on one inter-state route, in kobo.",
+        "required": [
+          "id",
+          "version_id",
+          "vehicle_class_id",
+          "route_id",
+          "price",
+          "valid_from"
+        ],
+        "properties": {
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The route price's id; the same for every version."
+          },
+          "price": {
+            "type": "integer",
+            "format": "int64",
+            "example": 2500000
+          },
+          "route_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "vehicle_class_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "This version's id: what a booking records to keep its price."
+          }
+        }
+      },
+      "RoutePriceHistory": {
+        "type": "object",
+        "required": [
+          "versions"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutePrice"
+            },
+            "description": "Every version of the route price, newest first; the first is in force."
+          }
+        }
+      },
+      "RoutePriceList": {
+        "type": "object",
+        "required": [
+          "route_prices"
+        ],
+        "properties": {
+          "route_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutePrice"
+            },
+            "description": "The versions in force now, one per route price."
           }
         }
       },
@@ -2258,6 +4050,67 @@
           }
         }
       },
+      "VehicleClass": {
+        "type": "object",
+        "description": "A class of vehicle Chitty offers rides in.",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "seats_min",
+          "active",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "False once deactivated: no new prices can be set for it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "description": "A stable identifier: lowercase letters, digits and `_`, starting with a letter.",
+            "example": "sedan"
+          },
+          "name": {
+            "type": "string",
+            "example": "Sedan"
+          },
+          "seats_min": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The fewest passenger seats a vehicle of the class has.",
+            "example": 4
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "VehicleClassList": {
+        "type": "object",
+        "required": [
+          "vehicle_classes"
+        ],
+        "properties": {
+          "vehicle_classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VehicleClass"
+            },
+            "description": "Every class, deactivated ones included, by name."
+          }
+        }
+      },
       "VerifyRequest": {
         "type": "object",
         "required": [
@@ -2278,6 +4131,11 @@
       }
     },
     "securitySchemes": {
+      "driver_session": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque driver session token from POST /driver/sign-in."
+      },
       "staff_session": {
         "type": "http",
         "scheme": "bearer",
@@ -2299,8 +4157,20 @@
       "description": "Staff accounts: invite with a role, change roles, archive and restore (admins)"
     },
     {
+      "name": "audit",
+      "description": "The audit log: who changed which record, how, when and why (admins)"
+    },
+    {
+      "name": "driver-auth",
+      "description": "Driver sign-in with a Nigerian phone number and a code sent by SMS; sessions and sign-out"
+    },
+    {
       "name": "service-areas",
       "description": "Where Chitty operates: imported official boundaries (geoBoundaries, CC BY 4.0), served states, cities as groups of LGAs, and inter-state routes"
+    },
+    {
+      "name": "fares",
+      "description": "Vehicle classes, fare rules per class and city, and inter-state route prices, in kobo; every price change is a new version"
     }
   ]
 }

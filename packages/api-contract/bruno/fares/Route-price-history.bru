@@ -1,0 +1,27 @@
+meta {
+  name: Route price history
+  type: http
+  seq: 11
+}
+
+docs {
+  Every version of a route price, newest first. Needs fare_rule.edit or report.view.
+}
+
+get {
+  url: {{baseUrl}}/route-prices/:id/history
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{routePriceId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}

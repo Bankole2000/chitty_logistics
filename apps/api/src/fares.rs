@@ -419,10 +419,7 @@ async fn version_time(tx: &mut Transaction<'_, Postgres>) -> Result<DateTime<Utc
 }
 
 /// 422 unless the vehicle class exists and is active.
-async fn check_class_active(
-    tx: &mut Transaction<'_, Postgres>,
-    id: Uuid,
-) -> Result<(), ApiError> {
+async fn check_class_active(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<(), ApiError> {
     let active: Option<bool> =
         sqlx::query_scalar("SELECT active FROM vehicle_classes WHERE id = $1 FOR SHARE")
             .bind(id)
@@ -870,7 +867,9 @@ pub async fn edit_fare_rule(
     let changes = [
         req.base_fare.map(|v| amount("base_fare", v)).transpose()?,
         req.per_km.map(|v| amount("per_km", v)).transpose()?,
-        req.per_minute.map(|v| amount("per_minute", v)).transpose()?,
+        req.per_minute
+            .map(|v| amount("per_minute", v))
+            .transpose()?,
         req.minimum_fare
             .map(|v| amount("minimum_fare", v))
             .transpose()?,
@@ -881,10 +880,11 @@ pub async fn edit_fare_rule(
     let reason = required_reason(&req.reason)?;
 
     let mut tx = state.db.begin().await?;
-    let locked: Option<Uuid> = sqlx::query_scalar("SELECT id FROM fare_rules WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    let locked: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM fare_rules WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
     if locked.is_none() {
         return Err(ApiError::not_found());
     }

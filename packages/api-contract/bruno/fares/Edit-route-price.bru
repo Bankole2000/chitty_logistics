@@ -1,0 +1,34 @@
+meta {
+  name: Edit route price
+  type: http
+  seq: 10
+}
+
+docs {
+  Starts a new version of the route price; the old one is kept. Needs fare_rule.edit.
+}
+
+patch {
+  url: {{baseUrl}}/route-prices/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{routePriceId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "price": 2700000,
+    "reason": "Toll increase"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

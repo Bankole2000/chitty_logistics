@@ -1,0 +1,35 @@
+meta {
+  name: Edit vehicle class
+  type: http
+  seq: 3
+}
+
+docs {
+  Renames a class, changes its seat minimum or deactivates it (active: false); only the
+  fields given change. Needs fare_rule.edit.
+}
+
+patch {
+  url: {{baseUrl}}/vehicle-classes/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{vehicleClassId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "name": "Saloon",
+    "reason": "Local name"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
