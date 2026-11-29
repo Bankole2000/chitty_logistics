@@ -1,0 +1,23 @@
+meta {
+  name: List vehicle classes
+  type: http
+  seq: 1
+}
+
+docs {
+  Every vehicle class, deactivated ones included. Needs fare_rule.edit or report.view.
+}
+
+get {
+  url: {{baseUrl}}/vehicle-classes
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}

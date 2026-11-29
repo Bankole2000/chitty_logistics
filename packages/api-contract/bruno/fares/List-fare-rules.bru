@@ -1,0 +1,24 @@
+meta {
+  name: List fare rules
+  type: http
+  seq: 4
+}
+
+docs {
+  The fare rule versions in force now; filter with vehicle_class_id and city_id.
+  Needs fare_rule.edit or report.view.
+}
+
+get {
+  url: {{baseUrl}}/fare-rules
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -303,18 +303,19 @@ fn rejection(status: StatusCode, text: String) -> ApiError {
     ApiError::new(status, code_for_status(status), text)
 }
 
-fn path<T>(r: Result<Path<T>, PathRejection>) -> Result<T, ApiError> {
+pub(crate) fn path<T>(r: Result<Path<T>, PathRejection>) -> Result<T, ApiError> {
     r.map(|Path(v)| v)
         .map_err(|e| rejection(e.status(), e.body_text()))
 }
 
-fn query<T>(r: Result<Query<T>, QueryRejection>) -> Result<T, ApiError> {
+pub(crate) fn query<T>(r: Result<Query<T>, QueryRejection>) -> Result<T, ApiError> {
     r.map(|Query(v)| v)
         .map_err(|e| rejection(e.status(), e.body_text()))
 }
 
+/// An audit entry by `staff` with a reason and the request's id.
 #[allow(clippy::too_many_arguments)]
-fn entry<'a>(
+pub(crate) fn entry<'a>(
     staff: &StaffIdentity,
     action: &'a str,
     record_type: &'a str,
@@ -370,7 +371,7 @@ async fn load_route<'e>(db: impl PgExecutor<'e>, id: Uuid) -> Result<Option<Rout
         .await
 }
 
-fn vanished(what: &str) -> ApiError {
+pub(crate) fn vanished(what: &str) -> ApiError {
     ApiError::internal(format!("{what} vanished inside its own transaction"))
 }
 

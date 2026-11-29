@@ -1,0 +1,35 @@
+meta {
+  name: Edit fare rule
+  type: http
+  seq: 6
+}
+
+docs {
+  Starts a new version with the amounts given (the others unchanged); the old version
+  is kept for bookings already priced. Needs fare_rule.edit.
+}
+
+patch {
+  url: {{baseUrl}}/fare-rules/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{fareRuleId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "per_km": 18000,
+    "reason": "Fuel price rise"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

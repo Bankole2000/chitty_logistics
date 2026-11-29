@@ -1,0 +1,39 @@
+meta {
+  name: Create vehicle class
+  type: http
+  seq: 2
+}
+
+docs {
+  Adds a class Chitty offers rides in; the key never changes. 409 for a key in use.
+  Stores vehicleClassId. Needs fare_rule.edit.
+}
+
+post {
+  url: {{baseUrl}}/vehicle-classes
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "key": "sedan",
+    "name": "Sedan",
+    "seats_min": 4,
+    "reason": "Launching sedans"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("vehicleClassId", res.body.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}

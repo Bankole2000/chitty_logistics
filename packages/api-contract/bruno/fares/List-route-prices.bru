@@ -1,0 +1,24 @@
+meta {
+  name: List route prices
+  type: http
+  seq: 8
+}
+
+docs {
+  The route price versions in force now; filter with vehicle_class_id and route_id.
+  Needs fare_rule.edit or report.view.
+}
+
+get {
+  url: {{baseUrl}}/route-prices
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}
