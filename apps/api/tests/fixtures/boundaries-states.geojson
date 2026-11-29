@@ -1,0 +1,16 @@
+{
+  "type": "FeatureCollection",
+  "name": "Synthetic test fixture in the shape of geoBoundaries ADM1 (not real boundaries)",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testa", "shapeISO": "NG-XA", "shapeID": "TEST-ADM1-XA", "shapeGroup": "NGA", "shapeType": "ADM1"},
+      "geometry": {"type": "Polygon", "coordinates": [[[3, 6], [5, 6], [5, 8], [3, 8], [3, 6]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"shapeName": "Testb", "shapeISO": "NG-XB", "shapeID": "TEST-ADM1-XB", "shapeGroup": "NGA", "shapeType": "ADM1"},
+      "geometry": {"type": "MultiPolygon", "coordinates": [[[[5, 6], [7, 6], [7, 8], [5, 8], [5, 6]]]]}
+    }
+  ]
+}

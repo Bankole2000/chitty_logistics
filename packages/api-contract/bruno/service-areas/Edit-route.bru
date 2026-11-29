@@ -1,0 +1,35 @@
+meta {
+  name: Edit route
+  type: http
+  seq: 8
+}
+
+docs {
+  Deactivates (active: false) or reactivates a route; reactivating needs both states
+  served. Needs service_area.edit.
+}
+
+patch {
+  url: {{baseUrl}}/service-areas/routes/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{routeId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "active": false,
+    "reason": "Road closed"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
