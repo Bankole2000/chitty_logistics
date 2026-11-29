@@ -103,6 +103,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fare-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the fare rules in force
+         * @description The version in force of every rule, by class and city; past versions are at `GET /fare-rules/{id}/history`. Needs `fare_rule.edit` or `report.view`.
+         */
+        get: operations["fare_rules_list"];
+        put?: never;
+        /**
+         * Price a vehicle class in a served city
+         * @description Creates the rule and its first version, in force at once. The class must be active and the city served now. One rule per class and city: a pair that has one is refused with 409 `fare_rule_exists` (`details.fare_rule_id`); change that rule instead. Needs `fare_rule.edit`.
+         */
+        post: operations["fare_rule_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fare-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a fare rule's prices
+         * @description Ends the version in force and starts a new one at the same instant with the amounts given (the others unchanged). Bookings already priced keep the version they recorded. Changing nothing creates no version and writes no audit entry. Needs `fare_rule.edit`.
+         */
+        patch: operations["fare_rule_edit"];
+        trace?: never;
+    };
+    "/fare-rules/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every version of a fare rule
+         * @description Newest first: the first is in force (`valid_to` null), the others are past versions with the time each was in force. Needs `fare_rule.edit` or `report.view`.
+         */
+        get: operations["fare_rule_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -115,6 +179,70 @@ export interface paths {
          * @description Returns 200 when the api and its database answer, and 503 when the database does not. Needs no authentication.
          */
         get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/route-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the inter-state route prices in force
+         * @description The version in force of every route price; past versions are at `GET /route-prices/{id}/history`. Needs `fare_rule.edit` or `report.view`.
+         */
+        get: operations["route_prices_list"];
+        put?: never;
+        /**
+         * Price a vehicle class on an inter-state route
+         * @description Creates the route price and its first version, in force at once. The class must be active and the route offered now. One price per class and route: a pair that has one is refused with 409 `route_price_exists` (`details.route_price_id`). Needs `fare_rule.edit`.
+         */
+        post: operations["route_price_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/route-prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an inter-state route price
+         * @description Ends the version in force and starts a new one at the same instant. Bookings already priced keep the version they recorded. Setting the price it already has creates no version and writes no audit entry. Needs `fare_rule.edit`.
+         */
+        patch: operations["route_price_edit"];
+        trace?: never;
+    };
+    "/route-prices/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every version of an inter-state route price
+         * @description Newest first: the first is in force (`valid_to` null), the others are past versions. Needs `fare_rule.edit` or `report.view`.
+         */
+        get: operations["route_price_history"];
         put?: never;
         post?: never;
         delete?: never;
@@ -436,6 +564,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vehicle-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List vehicle classes
+         * @description Every class, deactivated ones included. Needs `fare_rule.edit` or `report.view`.
+         */
+        get: operations["vehicle_classes_list"];
+        put?: never;
+        /**
+         * Add a vehicle class
+         * @description The key is a stable identifier clients use and never changes; 409 `vehicle_class_key_taken` if another class has it. Needs `fare_rule.edit`.
+         */
+        post: operations["vehicle_class_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vehicle-classes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a vehicle class, change its seat minimum, or deactivate it
+         * @description Changes only the fields given; the key never changes. A deactivated class keeps its prices, but no new ones can be set for it. Changing nothing writes no audit entry. Needs `fare_rule.edit`.
+         */
+        patch: operations["vehicle_class_edit"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -582,6 +754,66 @@ export interface components {
             /** @example NG-LA */
             state_code: string;
         };
+        CreateFareRuleRequest: {
+            /**
+             * Format: int64
+             * @description Kobo, at least 0.
+             * @example 50000
+             */
+            base_fare: number;
+            /**
+             * Format: int64
+             * @example 50000
+             */
+            cancellation_fee: number;
+            /**
+             * Format: uuid
+             * @description A city served now (active, in a served state).
+             */
+            city_id: string;
+            /**
+             * Format: int64
+             * @example 150000
+             */
+            minimum_fare: number;
+            /**
+             * Format: int64
+             * @example 15000
+             */
+            per_km: number;
+            /**
+             * Format: int64
+             * @example 2000
+             */
+            per_minute: number;
+            /** @description Why, recorded in the audit entry. Required, at most 1000 characters. */
+            reason: string;
+            /**
+             * Format: uuid
+             * @description An active vehicle class.
+             */
+            vehicle_class_id: string;
+        };
+        CreateRoutePriceRequest: {
+            /**
+             * Format: int64
+             * @description Kobo, at least 0.
+             * @example 2500000
+             */
+            price: number;
+            /** @description Why, recorded in the audit entry. Required, at most 1000 characters. */
+            reason: string;
+            /**
+             * Format: uuid
+             * @description A route offered now (active, with both states served).
+             */
+            route_id: string;
+            /**
+             * Format: uuid
+             * @description An active vehicle class.
+             */
+            vehicle_class_id: string;
+        };
         CreateRouteRequest: {
             /**
              * @description Both states must be served.
@@ -605,6 +837,25 @@ export interface components {
              * @example operations
              */
             role: string;
+        };
+        CreateVehicleClassRequest: {
+            /**
+             * @description At most 50 lowercase letters, digits and `_`, starting with a letter; unique.
+             * @example sedan
+             */
+            key: string;
+            /** @example Sedan */
+            name: string;
+            /**
+             * @description Why, recorded in the audit entry. Required, at most 1000 characters.
+             * @example Launching sedans
+             */
+            reason: string;
+            /**
+             * Format: int32
+             * @example 4
+             */
+            seats_min: number;
         };
         /** @description A driver account. */
         Driver: {
@@ -649,6 +900,23 @@ export interface components {
             /** @description Why, recorded in the audit entry. Required, at most 1000 characters. */
             reason: string;
         };
+        EditFareRuleRequest: {
+            /**
+             * Format: int64
+             * @description Kobo, at least 0; each amount is unchanged when omitted.
+             */
+            base_fare?: number | null;
+            /** Format: int64 */
+            cancellation_fee?: number | null;
+            /** Format: int64 */
+            minimum_fare?: number | null;
+            /** Format: int64 */
+            per_km?: number | null;
+            /** Format: int64 */
+            per_minute?: number | null;
+            /** @description Why, recorded in the audit entry. Required, at most 1000 characters. */
+            reason: string;
+        };
         EditRoleRequest: {
             /** @description Why, recorded in the audit entry. Optional. */
             reason?: string | null;
@@ -657,6 +925,16 @@ export interface components {
              * @example finance
              */
             role: string;
+        };
+        EditRoutePriceRequest: {
+            /**
+             * Format: int64
+             * @description Kobo, at least 0.
+             * @example 2700000
+             */
+            price: number;
+            /** @description Why, recorded in the audit entry. Required, at most 1000 characters. */
+            reason: string;
         };
         EditRouteRequest: {
             /** @description `false` deactivates the route, `true` reactivates it (both states must be served). */
@@ -671,6 +949,19 @@ export interface components {
              */
             reason: string;
             served: boolean;
+        };
+        EditVehicleClassRequest: {
+            /** @description `false` deactivates the class, `true` reactivates it; unchanged when omitted. */
+            active?: boolean | null;
+            /** @description A new name; unchanged when omitted. */
+            name?: string | null;
+            /** @description Why, recorded in the audit entry. Required, at most 1000 characters. */
+            reason: string;
+            /**
+             * Format: int32
+             * @description A new seat minimum; unchanged when omitted.
+             */
+            seats_min?: number | null;
         };
         EnrolRequest: {
             /**
@@ -726,6 +1017,71 @@ export interface components {
              *     response header.
              */
             request_id: string | null;
+        };
+        /** @description A version of the price of rides of one vehicle class within one city, in kobo. */
+        FareRule: {
+            /**
+             * Format: int64
+             * @example 50000
+             */
+            base_fare: number;
+            /**
+             * Format: int64
+             * @example 50000
+             */
+            cancellation_fee: number;
+            /** Format: uuid */
+            city_id: string;
+            /**
+             * Format: uuid
+             * @description The staff member who set it.
+             */
+            created_by?: string | null;
+            /**
+             * Format: uuid
+             * @description The rule's id; the same for every version.
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @example 150000
+             */
+            minimum_fare: number;
+            /**
+             * Format: int64
+             * @example 15000
+             */
+            per_km: number;
+            /**
+             * Format: int64
+             * @example 2000
+             */
+            per_minute: number;
+            /**
+             * Format: date-time
+             * @description When this version came into force.
+             */
+            valid_from: string;
+            /**
+             * Format: date-time
+             * @description When it was replaced; null while in force.
+             */
+            valid_to?: string | null;
+            /** Format: uuid */
+            vehicle_class_id: string;
+            /**
+             * Format: uuid
+             * @description This version's id: what a booking records to keep its price.
+             */
+            version_id: string;
+        };
+        FareRuleHistory: {
+            /** @description Every version of the rule, newest first; the first is in force (`valid_to` null). */
+            versions: components["schemas"]["FareRule"][];
+        };
+        FareRuleList: {
+            /** @description The versions in force now, one per rule. */
+            fare_rules: components["schemas"]["FareRule"][];
         };
         /** @description Whether the api and its database answer. */
         Health: {
@@ -794,6 +1150,42 @@ export interface components {
         RouteList: {
             /** @description Every route, deactivated ones included, by origin and destination. */
             routes: components["schemas"]["Route"][];
+        };
+        /** @description A version of the price of a ride of one vehicle class on one inter-state route, in kobo. */
+        RoutePrice: {
+            /** Format: uuid */
+            created_by?: string | null;
+            /**
+             * Format: uuid
+             * @description The route price's id; the same for every version.
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @example 2500000
+             */
+            price: number;
+            /** Format: uuid */
+            route_id: string;
+            /** Format: date-time */
+            valid_from: string;
+            /** Format: date-time */
+            valid_to?: string | null;
+            /** Format: uuid */
+            vehicle_class_id: string;
+            /**
+             * Format: uuid
+             * @description This version's id: what a booking records to keep its price.
+             */
+            version_id: string;
+        };
+        RoutePriceHistory: {
+            /** @description Every version of the route price, newest first; the first is in force. */
+            versions: components["schemas"]["RoutePrice"][];
+        };
+        RoutePriceList: {
+            /** @description The versions in force now, one per route price. */
+            route_prices: components["schemas"]["RoutePrice"][];
         };
         SessionResponse: {
             /**
@@ -868,6 +1260,34 @@ export interface components {
             period: number;
             /** @description Base32, for typing into an authenticator app. */
             secret: string;
+        };
+        /** @description A class of vehicle Chitty offers rides in. */
+        VehicleClass: {
+            /** @description False once deactivated: no new prices can be set for it. */
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description A stable identifier: lowercase letters, digits and `_`, starting with a letter.
+             * @example sedan
+             */
+            key: string;
+            /** @example Sedan */
+            name: string;
+            /**
+             * Format: int32
+             * @description The fewest passenger seats a vehicle of the class has.
+             * @example 4
+             */
+            seats_min: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        VehicleClassList: {
+            /** @description Every class, deactivated ones included, by name. */
+            vehicle_classes: components["schemas"]["VehicleClass"][];
         };
         VerifyRequest: {
             /** @description From `POST /staff/sign-in` or `POST /staff/enrolment`. */
@@ -1154,6 +1574,231 @@ export interface operations {
             };
         };
     };
+    fare_rules_list: {
+        parameters: {
+            query?: {
+                /** @description Only the rules of this city. */
+                city_id?: string;
+                /** @description Only the rules of this vehicle class. */
+                vehicle_class_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FareRuleList"];
+                };
+            };
+            /** @description `bad_request`: a malformed query parameter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit` and `report.view`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fare_rule_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFareRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FareRule"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `fare_rule_exists`: the class already has a rule in this city. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_request`: a negative amount, an unknown or inactive class, an unknown or unserved city, or a bad reason (`details.fields`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fare_rule_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditFareRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version (or the current one, if nothing changed). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FareRule"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_request`: a negative amount or a bad reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fare_rule_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FareRuleHistory"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit` and `report.view`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -1191,6 +1836,231 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    route_prices_list: {
+        parameters: {
+            query?: {
+                /** @description Only the prices of this route. */
+                route_id?: string;
+                /** @description Only the prices of this vehicle class. */
+                vehicle_class_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The prices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePriceList"];
+                };
+            };
+            /** @description `bad_request`: a malformed query parameter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit` and `report.view`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    route_price_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoutePriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePrice"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `route_price_exists`: the class already has a price on this route. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_request`: a negative price, an unknown or inactive class, an unknown route or one not offered, or a bad reason (`details.fields`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    route_price_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The route price's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditRoutePriceRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version (or the current one, if nothing changed). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePrice"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: no such route price. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_request`: a negative price or a bad reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    route_price_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The route price's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePriceHistory"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit` and `report.view`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: no such route price. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -2230,6 +3100,167 @@ export interface operations {
             };
             /** @description `unauthenticated`: no valid session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    vehicle_classes_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The classes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleClassList"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit` and `report.view`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    vehicle_class_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVehicleClassRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleClass"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `vehicle_class_key_taken`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_request`: bad key, name, seat minimum or reason (`details.fields`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    vehicle_class_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The class's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditVehicleClassRequest"];
+            };
+        };
+        responses: {
+            /** @description The class. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleClass"];
+                };
+            };
+            /** @description `unauthenticated`: no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: lacks `fare_rule.edit`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: no such class. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_request`: bad name, seat minimum or reason. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
