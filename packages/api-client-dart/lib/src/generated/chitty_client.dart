@@ -7,6 +7,7 @@ import 'exports.dart'
     show
         AuditClient,
         DriverAuthClient,
+        FaresClient,
         HealthClient,
         ServiceAreasClient,
         StaffClient,
@@ -31,6 +32,7 @@ final class ChittyClient {
   late final clients.DriverAuthClient driverAuth = clients.DriverAuthClient(
     _client,
   );
+  late final clients.FaresClient fares = clients.FaresClient(_client);
   late final clients.HealthClient health = clients.HealthClient(_client);
   late final clients.ServiceAreasClient serviceAreas =
       clients.ServiceAreasClient(_client);
