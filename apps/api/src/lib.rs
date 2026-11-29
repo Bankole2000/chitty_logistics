@@ -76,6 +76,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .merge(auth::sign_in::routes())
         .merge(staff::routes())
+        .merge(audit::search::routes())
         .merge(service_areas::routes())
         // The staff sign-in layer: turns a valid staff session token into a StaffIdentity.
         // It covers only the routes above; driver routes have their own layer.

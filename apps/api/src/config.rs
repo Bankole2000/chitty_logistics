@@ -31,6 +31,8 @@ pub struct Config {
     pub client_ip_header: Option<String>,
     /// Staff sign-in settings.
     pub staff_auth: StaffAuthConfig,
+    /// `AUDIT_PAGE_MAX`: most audit entries `GET /audit-entries` returns per page.
+    pub audit_page_max: u32,
     /// Driver phone sign-in settings.
     pub driver_auth: DriverAuthConfig,
 }
@@ -291,6 +293,12 @@ impl Config {
             log_format,
             client_ip_header,
             staff_auth,
+            audit_page_max: u32::try_from(positive("AUDIT_PAGE_MAX", "200")?).map_err(|_| {
+                ConfigError {
+                    name: "AUDIT_PAGE_MAX",
+                    reason: "too large".into(),
+                }
+            })?,
             driver_auth,
         })
     }
@@ -345,6 +353,7 @@ mod tests {
         assert_eq!(a.enrolment_token_ttl, Duration::from_secs(24 * 3600));
         assert_eq!(a.invite_ttl, Duration::from_secs(7 * 24 * 3600));
         assert!(c.uses_development_totp_key());
+        assert_eq!(c.audit_page_max, 200);
         let d = &c.driver_auth;
         assert_eq!(d.code_ttl, Duration::from_secs(300));
         assert_eq!(d.code_max_attempts, 5);
@@ -421,5 +430,7 @@ mod tests {
     fn zero_limits_are_refused() {
         let e = cfg(|n| (n == "STAFF_SIGNIN_MAX_ATTEMPTS").then(|| "0".into())).unwrap_err();
         assert_eq!(e.name, "STAFF_SIGNIN_MAX_ATTEMPTS");
+        let e = cfg(|n| (n == "AUDIT_PAGE_MAX").then(|| "0".into())).unwrap_err();
+        assert_eq!(e.name, "AUDIT_PAGE_MAX");
     }
 }
