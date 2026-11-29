@@ -112,6 +112,180 @@
         ]
       }
     },
+    "/driver/sign-in": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "Sign a driver in with their phone number and code",
+        "description": "Checks the code sent by `POST /driver/sign-in/code` and returns a driver session token, once. Send it as `Authorization: Bearer <token>` to driver endpoints; it is refused after `DRIVER_SESSION_IDLE_TIMEOUT_MINUTES` without use (default 43200, 30 days). The first sign-in with a number creates the driver; later ones reach the same driver. Each code works once and stops working after `DRIVER_OTP_MAX_ATTEMPTS` wrong tries (default 5); wrong codes are also limited per number and per IP address. Needs no authentication.",
+        "operationId": "driver_sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_code`: the code is wrong, expired, already used or replaced by a newer one, or there is no code for the number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: not a Nigerian mobile number (`details.fields.phone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: too many wrong codes; see the `Retry-After` header.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until another attempt is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/sign-in/code": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "Send a sign-in code to a driver's phone",
+        "description": "Sends a 6-digit code by SMS to a Nigerian mobile number (normalised to E.164, `+234…`). The answer is the same whether or not a driver has this number; the driver is created when they first sign in. The code expires after `DRIVER_OTP_TTL_SECONDS` (default 300) and replaces any earlier code for the number. Requests are limited per number (`DRIVER_OTP_REQUESTS_PER_PHONE`) and per IP address (`DRIVER_SIGNIN_MAX_PER_IP`) within `DRIVER_SIGNIN_WINDOW_MINUTES`. Needs no authentication.",
+        "operationId": "driver_sign_in_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The code was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: not a Nigerian mobile number (`details.fields.phone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: too many codes requested; see the `Retry-After` header.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until another request is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`sms_delivery_unavailable`: no SMS provider is configured in this environment. `sms_delivery_failed`: the provider failed. No code was stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/sign-out": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "End the current driver session",
+        "description": "Revokes the driver session whose token the request carries; the token is refused from then on. Other sessions of the same driver are not affected. A staff token is refused.",
+        "operationId": "driver_sign_out",
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid driver session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "driver_session": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -1693,6 +1867,38 @@
           }
         }
       },
+      "CodeRequest": {
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "A Nigerian mobile number, as typed: `0803 123 4567`, `+234 803 123 4567`, …",
+            "example": "0803 123 4567"
+          }
+        }
+      },
+      "CodeSent": {
+        "type": "object",
+        "required": [
+          "phone",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the code stops working."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The number the code was sent to, in E.164 form.",
+            "example": "+2348031234567"
+          }
+        }
+      },
       "CreateCityRequest": {
         "type": "object",
         "required": [
@@ -1773,6 +1979,75 @@
             "type": "string",
             "description": "Role key, e.g. `operations`, `admin`, `finance`, `hr`.",
             "example": "operations"
+          }
+        }
+      },
+      "Driver": {
+        "type": "object",
+        "description": "A driver account.",
+        "required": [
+          "id",
+          "phone",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The verified phone number, E.164.",
+            "example": "+2348031234567"
+          }
+        }
+      },
+      "DriverSessionResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "token_type",
+          "expires_at",
+          "driver"
+        ],
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/Driver"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the session ends if unused; each use moves it forward."
+          },
+          "token": {
+            "type": "string",
+            "description": "Send as `Authorization: Bearer <token>` to driver endpoints. Returned once."
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer"
+          }
+        }
+      },
+      "DriverSignInRequest": {
+        "type": "object",
+        "required": [
+          "phone",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The 6-digit code from the SMS.",
+            "example": "123456"
+          },
+          "phone": {
+            "type": "string",
+            "example": "0803 123 4567"
           }
         }
       },
@@ -2278,6 +2553,11 @@
       }
     },
     "securitySchemes": {
+      "driver_session": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque driver session token from POST /driver/sign-in."
+      },
       "staff_session": {
         "type": "http",
         "scheme": "bearer",
@@ -2297,6 +2577,10 @@
     {
       "name": "staff",
       "description": "Staff accounts: invite with a role, change roles, archive and restore (admins)"
+    },
+    {
+      "name": "driver-auth",
+      "description": "Driver sign-in with a Nigerian phone number and a code sent by SMS; sessions and sign-out"
     },
     {
       "name": "service-areas",

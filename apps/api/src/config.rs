@@ -4,6 +4,8 @@ use std::{env, fmt, net::SocketAddr, time::Duration};
 
 use base64::Engine;
 
+use crate::auth::rate_limit::Limit;
+
 #[derive(Debug, Clone)]
 pub struct Config {
     /// `API_ENV`: where the api runs. Defaults to `production`, so a deployment that forgets
@@ -29,6 +31,62 @@ pub struct Config {
     pub client_ip_header: Option<String>,
     /// Staff sign-in settings.
     pub staff_auth: StaffAuthConfig,
+    /// Driver phone sign-in settings.
+    pub driver_auth: DriverAuthConfig,
+}
+
+#[derive(Debug, Clone)]
+pub struct DriverAuthConfig {
+    /// `DRIVER_OTP_TTL_SECONDS`: how long a sign-in code sent by SMS stays valid.
+    pub code_ttl: Duration,
+    /// `DRIVER_OTP_MAX_ATTEMPTS`: wrong codes allowed for one code before it stops working,
+    /// and per phone number within the window before code checks answer 429.
+    pub code_max_attempts: u32,
+    /// `DRIVER_OTP_REQUESTS_PER_PHONE`: codes that may be requested for one phone number
+    /// within the window before requests answer 429.
+    pub code_requests_per_phone: u32,
+    /// `DRIVER_SIGNIN_MAX_PER_IP`: code requests, and separately wrong codes, allowed per
+    /// client IP address within the window. Higher than the per-phone limits, since many
+    /// phones share a mobile carrier's address.
+    pub max_per_ip: u32,
+    /// `DRIVER_SIGNIN_WINDOW_MINUTES`: the window those limits are counted in.
+    pub window: Duration,
+    /// `DRIVER_SESSION_IDLE_TIMEOUT_MINUTES`: a driver session unused for this long is refused.
+    pub session_idle_timeout: Duration,
+}
+
+impl DriverAuthConfig {
+    /// Code requests per phone number and per IP address.
+    pub fn code_request_limit(&self) -> Limit {
+        Limit {
+            scope: "driver_code_request",
+            per_account: self.code_requests_per_phone,
+            per_ip: self.max_per_ip,
+            window: self.window,
+        }
+    }
+
+    /// Wrong codes per phone number and per IP address.
+    pub fn sign_in_limit(&self) -> Limit {
+        Limit {
+            scope: "driver_sign_in",
+            per_account: self.code_max_attempts,
+            per_ip: self.max_per_ip,
+            window: self.window,
+        }
+    }
+}
+
+impl StaffAuthConfig {
+    /// Failed passwords and codes per account and per IP address.
+    pub fn sign_in_limit(&self) -> Limit {
+        Limit {
+            scope: "staff_sign_in",
+            per_account: self.sign_in_max_attempts,
+            per_ip: self.sign_in_max_attempts,
+            window: self.sign_in_window,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -204,6 +262,17 @@ impl Config {
             totp_encryption_key,
         };
 
+        let driver_auth = DriverAuthConfig {
+            code_ttl: Duration::from_secs(positive("DRIVER_OTP_TTL_SECONDS", "300")?),
+            code_max_attempts: positive("DRIVER_OTP_MAX_ATTEMPTS", "5")? as u32,
+            code_requests_per_phone: positive("DRIVER_OTP_REQUESTS_PER_PHONE", "5")? as u32,
+            max_per_ip: positive("DRIVER_SIGNIN_MAX_PER_IP", "30")? as u32,
+            window: Duration::from_secs(positive("DRIVER_SIGNIN_WINDOW_MINUTES", "15")? * 60),
+            session_idle_timeout: Duration::from_secs(
+                positive("DRIVER_SESSION_IDLE_TIMEOUT_MINUTES", "43200")? * 60,
+            ),
+        };
+
         Ok(Self {
             env,
             bind,
@@ -222,6 +291,7 @@ impl Config {
             log_format,
             client_ip_header,
             staff_auth,
+            driver_auth,
         })
     }
 
@@ -275,6 +345,26 @@ mod tests {
         assert_eq!(a.enrolment_token_ttl, Duration::from_secs(24 * 3600));
         assert_eq!(a.invite_ttl, Duration::from_secs(7 * 24 * 3600));
         assert!(c.uses_development_totp_key());
+        let d = &c.driver_auth;
+        assert_eq!(d.code_ttl, Duration::from_secs(300));
+        assert_eq!(d.code_max_attempts, 5);
+        assert_eq!(d.code_requests_per_phone, 5);
+        assert_eq!(d.max_per_ip, 30);
+        assert_eq!(d.window, Duration::from_secs(15 * 60));
+        assert_eq!(d.session_idle_timeout, Duration::from_secs(30 * 24 * 3600));
+        // Each limit is counted on its own.
+        let scopes = [
+            a.sign_in_limit().scope,
+            d.code_request_limit().scope,
+            d.sign_in_limit().scope,
+        ];
+        assert_eq!(
+            scopes
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            3
+        );
     }
 
     #[test]

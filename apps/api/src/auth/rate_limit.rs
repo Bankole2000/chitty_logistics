@@ -1,9 +1,12 @@
-//! Failed sign-in attempts per account and per client IP address
-//! (`STAFF_SIGNIN_MAX_ATTEMPTS` per `STAFF_SIGNIN_WINDOW_MINUTES`).
+//! Sign-in attempts per account and per client IP address, counted separately for each
+//! [`Limit`] scope: staff sign-in (`STAFF_SIGNIN_MAX_ATTEMPTS` per
+//! `STAFF_SIGNIN_WINDOW_MINUTES`), driver code requests and driver code checks (the
+//! `DRIVER_*` settings in `config.rs`).
 //!
 //! Each attempt is recorded as a failure *before* the password or code is checked, then
 //! counted; the row is removed again when the check succeeds. Concurrent guesses therefore
-//! see each other, so a burst cannot get more than the allowed number of checks.
+//! see each other, so a burst cannot get more than the allowed number of checks. Attempts
+//! that always count (driver code requests) are never marked as succeeded.
 
 use std::time::Duration;
 
@@ -11,7 +14,19 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use sqlx::PgPool;
 
-use crate::{config::StaffAuthConfig, error::ApiError};
+use crate::error::ApiError;
+
+/// What is limited, and how much. Each scope is counted on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limit {
+    /// Stored with each attempt, e.g. `staff_sign_in`.
+    pub scope: &'static str,
+    /// Attempts allowed per account within the window.
+    pub per_account: u32,
+    /// Attempts allowed per client IP address within the window.
+    pub per_ip: u32,
+    pub window: Duration,
+}
 
 /// An attempt in progress; [`Attempt::succeeded`] removes it from the count.
 #[must_use]
@@ -44,24 +59,28 @@ pub enum Outcome {
     Limited(RateLimited),
 }
 
-/// Records an attempt for `account_key` (lower-cased email) from `ip` and decides whether
-/// it may go ahead.
+/// Records an attempt for `account_key` (a lower-cased email, an E.164 phone number) from
+/// `ip` under `limit`, and decides whether it may go ahead.
 pub async fn begin(
     db: &PgPool,
-    config: &StaffAuthConfig,
+    limit: &Limit,
     account_key: &str,
     ip: &str,
 ) -> Result<Outcome, sqlx::Error> {
-    let window = config.sign_in_window.as_secs_f64();
+    let window = limit.window.as_secs_f64();
     sqlx::query(
-        "DELETE FROM staff_sign_in_failures WHERE created_at < now() - make_interval(secs => $1)",
+        "DELETE FROM staff_sign_in_failures
+         WHERE scope = $1 AND created_at < now() - make_interval(secs => $2)",
     )
+    .bind(limit.scope)
     .bind(window)
     .execute(db)
     .await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO staff_sign_in_failures (account_key, ip) VALUES ($1, $2) RETURNING id",
+        "INSERT INTO staff_sign_in_failures (scope, account_key, ip) VALUES ($1, $2, $3)
+         RETURNING id",
     )
+    .bind(limit.scope)
     .bind(account_key)
     .bind(ip)
     .fetch_one(db)
@@ -72,7 +91,7 @@ pub async fn begin(
         sqlx::query_as(
             "WITH recent AS (
                  SELECT account_key, ip, created_at FROM staff_sign_in_failures
-                 WHERE created_at >= now() - make_interval(secs => $3)
+                 WHERE scope = $4 AND created_at >= now() - make_interval(secs => $3)
                    AND (account_key = $1 OR ip = $2)
              )
              SELECT
@@ -87,20 +106,21 @@ pub async fn begin(
         .bind(account_key)
         .bind(ip)
         .bind(window)
+        .bind(limit.scope)
         .fetch_one(db)
         .await?;
-    let max = i64::from(config.sign_in_max_attempts);
-    if by_account > max || by_ip > max {
+    let (max_account, max_ip) = (i64::from(limit.per_account), i64::from(limit.per_ip));
+    if by_account > max_account || by_ip > max_ip {
         // A refused attempt is not counted, so waiting out the window always works.
         delete(db, id).await?;
         let mut wait: f64 = 0.0;
-        if by_account > max {
+        if by_account > max_account {
             wait = wait.max(account_wait.unwrap_or(0.0));
         }
-        if by_ip > max {
+        if by_ip > max_ip {
             wait = wait.max(ip_wait.unwrap_or(0.0));
         }
-        tracing::warn!(%ip, "staff sign-in rate limited");
+        tracing::warn!(%ip, scope = limit.scope, "sign-in rate limited");
         return Ok(Outcome::Limited(RateLimited {
             retry_after: Duration::from_secs_f64(wait.max(1.0).ceil()),
         }));
@@ -126,10 +146,15 @@ async fn delete(db: &PgPool, id: i64) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// After a completed sign-in, the account's earlier failures no longer count (failures from
-/// the IP address still do).
-pub async fn clear_account(db: &PgPool, account_key: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM staff_sign_in_failures WHERE account_key = $1")
+/// After a completed sign-in, the account's earlier failures in `limit`'s scope no longer
+/// count (failures from the IP address still do).
+pub async fn clear_account(
+    db: &PgPool,
+    limit: &Limit,
+    account_key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM staff_sign_in_failures WHERE scope = $1 AND account_key = $2")
+        .bind(limit.scope)
         .bind(account_key)
         .execute(db)
         .await?;

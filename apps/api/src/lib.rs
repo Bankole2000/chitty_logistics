@@ -4,6 +4,7 @@ pub mod audit;
 pub mod auth;
 pub mod boundaries;
 pub mod config;
+pub mod driver;
 pub mod error;
 pub mod health;
 pub mod openapi;
@@ -76,11 +77,13 @@ pub fn router(state: AppState) -> Router {
         .merge(auth::sign_in::routes())
         .merge(staff::routes())
         .merge(service_areas::routes())
-        // The sign-in layer: turns a valid session token into a StaffIdentity.
+        // The staff sign-in layer: turns a valid staff session token into a StaffIdentity.
+        // It covers only the routes above; driver routes have their own layer.
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth::session::authenticate,
         ))
+        .merge(driver::routes(state.clone()))
         .fallback(error::not_found)
         .with_state(state)
         .layer(
