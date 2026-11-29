@@ -68,7 +68,9 @@ Future<void> _run(String executable, List<String> arguments) async {
   );
   final code = await process.exitCode;
   if (code != 0) {
-    stderr.writeln('$executable ${arguments.join(' ')} failed with exit code $code');
+    stderr.writeln(
+      '$executable ${arguments.join(' ')} failed with exit code $code',
+    );
     exit(code);
   }
 }

@@ -38,7 +38,9 @@ const baseUrl = 'http://api.test';
 void main() {
   group('GET /health', () {
     test('returns the typed Health model and sends x-request-id', () async {
-      final adapter = MockAdapter((_) => (200, {'status': 'ok', 'database': 'ok'}));
+      final adapter = MockAdapter(
+        (_) => (200, {'status': 'ok', 'database': 'ok'}),
+      );
       final api = ChittyApi(
         baseUrl: baseUrl,
         httpClientAdapter: adapter,
@@ -55,7 +57,9 @@ void main() {
     });
 
     test('keeps an x-request-id the caller already set', () async {
-      final adapter = MockAdapter((_) => (200, {'status': 'ok', 'database': 'ok'}));
+      final adapter = MockAdapter(
+        (_) => (200, {'status': 'ok', 'database': 'ok'}),
+      );
       final api = ChittyApi(baseUrl: baseUrl, httpClientAdapter: adapter);
       api.dio.interceptors.insert(
         0,
@@ -73,7 +77,9 @@ void main() {
     });
 
     test('generates a UUID v4 request id by default', () async {
-      final adapter = MockAdapter((_) => (200, {'status': 'ok', 'database': 'ok'}));
+      final adapter = MockAdapter(
+        (_) => (200, {'status': 'ok', 'database': 'ok'}),
+      );
       final api = ChittyApi(baseUrl: baseUrl, httpClientAdapter: adapter);
 
       await api.send((c) => c.health.health());
