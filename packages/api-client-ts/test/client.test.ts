@@ -10,6 +10,7 @@ import {
 } from "../src/index";
 
 type Health = components["schemas"]["Health"];
+type ErrorBody = components["schemas"]["ErrorBody"];
 
 const BASE_URL = "http://api.test";
 
@@ -97,7 +98,10 @@ describe("createApiClient", () => {
 
     expect(data).toBeUndefined();
     expect(error?.error.code).toBe("not_found");
-    expectTypeOf(error).toEqualTypeOf<components["schemas"]["ErrorBody"] | undefined>();
+    // openapi-fetch maps response types through `Readable<…>`, so compare by shape: each
+    // type is assignable to the other.
+    expectTypeOf(error).toExtend<ErrorBody | undefined>();
+    expectTypeOf<ErrorBody>().toExtend<NonNullable<typeof error>>();
 
     const apiError = toApiError(error, response);
     expect(apiError).toBeInstanceOf(ApiError);

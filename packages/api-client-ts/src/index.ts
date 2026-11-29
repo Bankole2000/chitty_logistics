@@ -111,15 +111,16 @@ export function toApiError(body: unknown, response: Response): ApiError {
   );
 }
 
-type FetchResult<D, E> =
-  | { data: D; error?: never; response: Response }
-  | { data?: never; error: E; response: Response };
+/** The shape of an openapi-fetch result: data on success, error otherwise. */
+type FetchResult = { data?: unknown; error?: unknown; response: Response };
 
 /** Returns the data of a successful call, or throws the error response as an `ApiError`. */
-export async function unwrap<D, E>(call: Promise<FetchResult<D, E>>): Promise<D> {
+export async function unwrap<R extends FetchResult>(
+  call: Promise<R>,
+): Promise<NonNullable<R["data"]>> {
   const result = await call;
   if (result.error !== undefined || !result.response.ok) {
     throw toApiError(result.error, result.response);
   }
-  return result.data as D;
+  return result.data as NonNullable<R["data"]>;
 }
