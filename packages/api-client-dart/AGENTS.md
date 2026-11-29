@@ -6,7 +6,7 @@ These instructions add to the repository root `AGENTS.md`; they never relax it. 
 - Purpose: the typed Dart client the Flutter apps use to call the api, generated from `packages/api-contract/openapi.json` (ADR-001). `ChittyApi` wraps the generated `ChittyClient`: it sends an `x-request-id` with every request and turns the standard `ErrorBody` into an `ApiException`.
 - Kind: API contract (generated client)
 - Used by: driver-mobile-app, admin-app, and later customer-mobile-app.
-- Stack: Dart (pub package `chitty_api_client`, a member of the pub workspace in the root `pubspec.yaml`; Flutter SDK pinned in `.fvmrc`), dio, retrofit and json_serializable; generated with swagger_parser and build_runner, which need no JVM.
+- Stack: Dart (pub package `chitty_api_client`, a member of the pub workspace in the root `pubspec.yaml`; Flutter SDK pinned in `.fvmrc`), dio; generated with swagger_parser 2 (plain Dio clients and plain Dart JSON codecs, so no build_runner step), which needs no JVM.
 
 ## Rules for this package
 - Packages are not deployed or versioned on their own; they ship inside the apps that use them.

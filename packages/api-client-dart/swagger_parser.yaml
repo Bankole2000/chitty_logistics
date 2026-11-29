@@ -1,13 +1,14 @@
-# swagger_parser configuration (Dart-native, no JVM). `dart run tool/generate.dart` runs it,
-# then build_runner (retrofit and json_serializable), then writes lib/src/generated.dart.
+# swagger_parser 2 configuration (Dart-native, no JVM; CONFIGURATION.md in the package).
+# `dart run tool/generate.dart` runs it, then writes lib/src/generated.dart.
+# Plain Dio methods and plain Dart codecs: no retrofit, json_serializable or build_runner.
 swagger_parser:
   schema_path: ../api-contract/openapi.json
   output_directory: lib/src/generated
-  language: dart
-  json_serializer: json_serializable
-  root_client: true
-  root_client_name: ChittyClient
-  put_clients_in_folder: true
-  export_file: false
-  mark_files_as_generated: true
-  unknown_enum_value: true
+  generation:
+    # The facade with one sub-client per contract tag (health, staff, …).
+    root_api_class_name: ChittyClient
+    http_client: dio
+    serializer: plain
+    # Released apps keep running when the api adds an enum value (docs/TECHNICAL.md,
+    # compatibility rules): unknown values are kept, not rejected.
+    unknown_enum_values: preserve

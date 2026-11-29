@@ -17,7 +17,7 @@ class ChittyApi {
   }) : dio = Dio(BaseOptions(baseUrl: baseUrl)) {
     if (httpClientAdapter != null) dio.httpClientAdapter = httpClientAdapter;
     dio.interceptors.add(RequestIdInterceptor(newId: newRequestId));
-    client = ChittyClient(dio, baseUrl: baseUrl);
+    client = ChittyClient(dio);
   }
 
   final Dio dio;
