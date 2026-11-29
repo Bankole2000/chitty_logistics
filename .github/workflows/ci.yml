@@ -42,6 +42,7 @@ jobs:
       api: ${{ steps.filter.outputs['api'] }}
       api-contract: ${{ steps.filter.outputs['api-contract'] }}
       api-client-ts: ${{ steps.filter.outputs['api-client-ts'] }}
+      api-client-dart: ${{ steps.filter.outputs['api-client-dart'] }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -73,6 +74,15 @@ jobs:
               - 'pnpm-workspace.yaml'
               - '.node-version'
               - '.github/workflows/ci.yml'
+            # The Dart pub workspace: its root files, the pinned Flutter SDK and the
+            # contract the client is generated from.
+            api-client-dart:
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
+              - '.fvmrc'
+              - '.github/workflows/ci.yml'
+              - 'packages/api-contract/openapi.json'
+              - 'packages/api-client-dart/**'
 
   api:
     needs: changes
@@ -154,6 +164,38 @@ jobs:
       - name: Test
         run: pnpm --filter @chitty/api-client-ts test
 
+  api-client-dart:
+    needs: changes
+    if: needs.changes.outputs['api-client-dart'] == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/api-client-dart
+    steps:
+      - uses: actions/checkout@v7
+      # Cloned from the official repository at the tag in .fvmrc, so no third-party action
+      # is needed and CI uses the same SDK as developers.
+      - name: Install the Flutter SDK pinned in .fvmrc
+        working-directory: .
+        run: |
+          version=$(node -p "JSON.parse(require('fs').readFileSync('.fvmrc', 'utf8')).flutter")
+          git clone --depth 1 --branch "$version" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Resolve the pub workspace
+        working-directory: .
+        run: |
+          flutter --version
+          dart pub get --enforce-lockfile
+      - name: Generated client is up to date with openapi.json
+        run: dart run tool/generate.dart --check
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze
+        run: dart analyze --fatal-infos
+      - name: Test
+        run: dart test
+
   # Repository-wide checks: cheap, so they run on every PR. ubuntu-latest ships Node.
   repo:
     runs-on: ubuntu-latest
@@ -167,7 +209,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, repo, api, api-contract, api-client-ts]
+    needs: [changes, repo, api, api-contract, api-client-ts, api-client-dart]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -36,3 +36,6 @@ Podfile.lock linguist-generated=true
 # <generated contract, e.g. openapi/openapi.json> linguist-generated=true
 # <generated client code, e.g. packages/api-client/src/generated/**> linguist-generated=true
 packages/api-contract/openapi.json linguist-generated=true
+packages/api-client-dart/lib/src/generated/** linguist-generated=true
+packages/api-client-dart/lib/src/generated.dart linguist-generated=true
+pubspec.lock linguist-generated=true -diff

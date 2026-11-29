@@ -1,0 +1,39 @@
+meta {
+  name: Create route price
+  type: http
+  seq: 9
+}
+
+docs {
+  Prices an active vehicle class on an offered route (run "Create route" first).
+  Kobo. Stores routePriceId. Needs fare_rule.edit.
+}
+
+post {
+  url: {{baseUrl}}/route-prices
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "vehicle_class_id": "{{vehicleClassId}}",
+    "route_id": "{{routeId}}",
+    "price": 2500000,
+    "reason": "Route launch"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("routePriceId", res.body.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}

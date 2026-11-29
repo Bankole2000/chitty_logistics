@@ -1,0 +1,27 @@
+meta {
+  name: Fare rule history
+  type: http
+  seq: 7
+}
+
+docs {
+  Every version of a fare rule, newest first. Needs fare_rule.edit or report.view.
+}
+
+get {
+  url: {{baseUrl}}/fare-rules/:id/history
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{fareRuleId}}
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}

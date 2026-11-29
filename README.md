@@ -160,6 +160,16 @@ The typed TypeScript client for the Vue apps, in packages/api-client-ts (pnpm wo
 - Typecheck: `pnpm --filter @chitty/api-client-ts typecheck`
 - Build: N/A (the Vue apps bundle its TypeScript source)
 
+### api-client-dart
+The typed Dart client for the Flutter apps, in packages/api-client-dart (a member of the Dart pub workspace in the root `pubspec.yaml`). Needs the Flutter SDK version in `.fvmrc` (with FVM: `fvm use`, then prefix the commands with `fvm`). Run `dart pub get` once at the repository root, then run these in `packages/api-client-dart`:
+- Install: `dart pub get` (at the repository root; resolves the whole workspace)
+- Generate: `dart run tool/generate.dart` (after the contract changes; writes lib/src/generated/ itself)
+- Check: `dart run tool/generate.dart --check` (regenerates, then fails if the output differs from what is committed)
+- Test: `dart test`
+- Lint: `dart format --output=none --set-exit-if-changed .` and `dart analyze --fatal-infos`
+- Typecheck: covered by `dart analyze`
+- Build: N/A (ships inside the Flutter apps)
+
 ### worker
 - Run locally: {{command}}
 - Test: {{command}}

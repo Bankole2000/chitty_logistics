@@ -1,0 +1,44 @@
+meta {
+  name: Create fare rule
+  type: http
+  seq: 5
+}
+
+docs {
+  Prices an active vehicle class in a served city (run "Create vehicle class" and
+  "Create city" first). Amounts are kobo. 409 fare_rule_exists for a pair that has one.
+  Stores fareRuleId. Needs fare_rule.edit.
+}
+
+post {
+  url: {{baseUrl}}/fare-rules
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "vehicle_class_id": "{{vehicleClassId}}",
+    "city_id": "{{cityId}}",
+    "base_fare": 50000,
+    "per_km": 15000,
+    "per_minute": 2000,
+    "minimum_fare": 150000,
+    "cancellation_fee": 50000,
+    "reason": "Launch prices"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("fareRuleId", res.body.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
