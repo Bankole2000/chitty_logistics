@@ -82,6 +82,10 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 
+# Dart and Flutter tool output (FVM keeps its SDK link in .fvm/)
+.dart_tool/
+.fvm/
+
 # Rust build output
 target/
 

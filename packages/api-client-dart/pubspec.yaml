@@ -1,0 +1,17 @@
+name: chitty_api_client
+description: Typed client for the Chitty Logistics api, generated from packages/api-contract/openapi.json.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+
+resolution: workspace
+
+dependencies:
+  dio: ^5.11.1
+
+dev_dependencies:
+  lints: ^6.1.0
+  swagger_parser: ^2.4.0
+  test: ^1.33.0
