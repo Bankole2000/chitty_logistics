@@ -1,0 +1,35 @@
+meta {
+  name: Edit state
+  type: http
+  seq: 2
+}
+
+docs {
+  Marks a state served or not served, with a reason for the audit log. Needs
+  service_area.edit.
+}
+
+patch {
+  url: {{baseUrl}}/service-areas/states/:code
+  body: json
+  auth: bearer
+}
+
+params:path {
+  code: NG-LA
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "served": true,
+    "reason": "Launching in Lagos"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

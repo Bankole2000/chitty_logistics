@@ -18,7 +18,10 @@
 //! tx.commit().await?;
 //! ```
 //!
-//! Entries are append-only: the database rejects updates and deletes.
+//! Entries are append-only: the database rejects updates and deletes. Admins search them with
+//! `GET /audit-entries` ([`search`]).
+
+pub mod search;
 
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};

@@ -16,6 +16,405 @@
     }
   ],
   "paths": {
+    "/admin-areas": {
+      "get": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "List the imported states and local government areas",
+        "description": "The official boundaries imported with `api import-boundaries` (geoBoundaries, CC BY 4.0: credit it wherever boundaries are shown). `state=<code>` lists that state's LGAs. `geometry=true` adds each boundary as GeoJSON, which is large for LGAs. Needs `service_area.edit` or `fare_rule.edit`.",
+        "operationId": "admin_areas_list",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "description": "`state` or `lga`; both when omitted.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only the LGAs of this state, by code, e.g. `NG-LA`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "geometry",
+            "in": "query",
+            "description": "Add each area's boundary as a GeoJSON MultiPolygon.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The areas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAreaList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: a malformed query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit` and `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: `level` is not `state` or `lga`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/audit-entries": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Search the audit log by staff member, record and date",
+        "description": "Audit entries newest first (by time, then id), optionally filtered by the staff member who made the change (`actor_id`), the kind of record (`record_type`), one record (`record_type` with `record_id`) and a time range (`from` and `to`, both inclusive, ISO 8601 date-times with a time zone). Filters combine. Paginated with `limit` (default 50, at most `AUDIT_PAGE_MAX`, default 200) and `cursor` (the previous page's `next_cursor`); across pages every entry appears once. Entries cannot be changed or deleted. Needs `audit.view`.",
+        "operationId": "audit_entries_list",
+        "parameters": [
+          {
+            "name": "actor_id",
+            "in": "query",
+            "description": "Only entries by this staff member (the actor's id).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_type",
+            "in": "query",
+            "description": "Only entries about this kind of record, e.g. `staff`, `driver`, `fare_rule`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "staff"
+          },
+          {
+            "name": "record_id",
+            "in": "query",
+            "description": "Only entries about this record; needs `record_type`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only entries at or after this time (ISO 8601 / RFC 3339 date-time with offset, e.g.\n`2026-11-01T00:00:00Z`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only entries at or before this time (ISO 8601 / RFC 3339 date-time with offset).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries per page: 1 to `AUDIT_PAGE_MAX` (default 200); default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 50
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page; omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of matching entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEntryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `audit.view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a bad `actor_id`, `from`, `to`, `limit` or `cursor`, `to` before `from`, or `record_id` without `record_type` (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/driver/sign-in": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "Sign a driver in with their phone number and code",
+        "description": "Checks the code sent by `POST /driver/sign-in/code` and returns a driver session token, once. Send it as `Authorization: Bearer <token>` to driver endpoints; it is refused after `DRIVER_SESSION_IDLE_TIMEOUT_MINUTES` without use (default 43200, 30 days). The first sign-in with a number creates the driver; later ones reach the same driver. Each code works once and stops working after `DRIVER_OTP_MAX_ATTEMPTS` wrong tries (default 5); wrong codes are also limited per number and per IP address. Needs no authentication.",
+        "operationId": "driver_sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_code`: the code is wrong, expired, already used or replaced by a newer one, or there is no code for the number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: not a Nigerian mobile number (`details.fields.phone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: too many wrong codes; see the `Retry-After` header.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until another attempt is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/sign-in/code": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "Send a sign-in code to a driver's phone",
+        "description": "Sends a 6-digit code by SMS to a Nigerian mobile number (normalised to E.164, `+234…`). The answer is the same whether or not a driver has this number; the driver is created when they first sign in. The code expires after `DRIVER_OTP_TTL_SECONDS` (default 300) and replaces any earlier code for the number. Requests are limited per number (`DRIVER_OTP_REQUESTS_PER_PHONE`) and per IP address (`DRIVER_SIGNIN_MAX_PER_IP`) within `DRIVER_SIGNIN_WINDOW_MINUTES`. Needs no authentication.",
+        "operationId": "driver_sign_in_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The code was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: not a Nigerian mobile number (`details.fields.phone`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: too many codes requested; see the `Retry-After` header.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until another request is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`sms_delivery_unavailable`: no SMS provider is configured in this environment. `sms_delivery_failed`: the provider failed. No code was stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/sign-out": {
+      "post": {
+        "tags": [
+          "driver-auth"
+        ],
+        "summary": "End the current driver session",
+        "description": "Revokes the driver session whose token the request carries; the token is refused from then on. Other sessions of the same driver are not affected. A staff token is refused.",
+        "operationId": "driver_sign_out",
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid driver session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "driver_session": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -54,6 +453,556 @@
             }
           }
         }
+      }
+    },
+    "/service-areas/cities": {
+      "get": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "List cities with their local government areas",
+        "description": "Every city, deactivated ones included. `geometry=true` adds each city's boundary (the union of its LGAs). Needs `service_area.edit` or `fare_rule.edit`.",
+        "operationId": "service_area_cities_list",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only the cities of this state, by code.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "geometry",
+            "in": "query",
+            "description": "Add each city's boundary (the union of its LGAs) as a GeoJSON MultiPolygon.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CityList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: a malformed query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit` and `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "Create a city from local government areas",
+        "description": "A city is a named group of LGAs of one state; its boundary is the union of theirs. Every LGA must be in the city's state (422) and in no other active city (409 `lga_in_other_city`, naming the city in `details.lgas`). It is served once its state is. Needs `service_area.edit`.",
+        "operationId": "service_area_city_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/City"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`lga_in_other_city` or `city_name_taken` (an active city of the state has the name).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: bad name, unknown state, no LGAs, an LGA not in the state (`details.lga_codes`) or a bad reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/service-areas/cities/{id}": {
+      "patch": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "Rename a city, change its local government areas, or deactivate it",
+        "description": "Changes only the fields given. Changing the LGAs recomputes the boundary. Deactivating frees its LGAs for other cities; reactivating checks again that none is in another active city. Changing nothing writes no audit entry. Needs `service_area.edit`.",
+        "operationId": "service_area_city_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The city's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditCityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The city.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/City"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such city.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`lga_in_other_city` or `city_name_taken`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: bad name, no LGAs, an LGA not in the state or a bad reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/service-areas/routes": {
+      "get": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "List inter-state routes",
+        "description": "Every route, deactivated ones included; `offered` says whether it can be booked now. Needs `service_area.edit` or `fare_rule.edit`.",
+        "operationId": "service_area_routes_list",
+        "responses": {
+          "200": {
+            "description": "The routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit` and `fare_rule.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "Offer an inter-state route",
+        "description": "One route per ordered pair of served states: the reverse direction is a separate route. A pair that already has a route, active or not, is refused with 409 `route_exists` (`details.route_id`); reactivate it instead. Needs `service_area.edit`.",
+        "operationId": "service_area_route_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Route"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`route_exists`: the pair already has a route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: unknown, identical or unserved states, or a bad reason (`details.fields`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/service-areas/routes/{id}": {
+      "patch": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "Deactivate or reactivate an inter-state route",
+        "description": "Reactivating needs both states served. Setting the value it already has changes nothing and writes no audit entry. Needs `service_area.edit`.",
+        "operationId": "service_area_route_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The route's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Route"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: a state is not served, or a bad reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
+      }
+    },
+    "/service-areas/states/{code}": {
+      "patch": {
+        "tags": [
+          "service-areas"
+        ],
+        "summary": "Mark a state served or not served",
+        "description": "Cities are served only while their state is, and routes only while both their states are; unserving a state keeps its cities and routes, which are offered again once it is served. Setting the value it already has changes nothing and writes no audit entry. Needs `service_area.edit`.",
+        "operationId": "service_area_state_edit",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The state's code, e.g. `NG-LA`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminArea"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: lacks `service_area.edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no imported state has this code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: the reason is missing or too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_session": []
+          }
+        ]
       }
     },
     "/staff": {
@@ -896,6 +1845,206 @@
   },
   "components": {
     "schemas": {
+      "AdminArea": {
+        "type": "object",
+        "description": "An imported state or local government area.",
+        "required": [
+          "code",
+          "name",
+          "level"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "ISO 3166-2 code for states (e.g. `NG-LA`); the geoBoundaries shape id for LGAs.",
+            "example": "NG-LA"
+          },
+          "geometry": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The boundary as a GeoJSON MultiPolygon (SRID 4326), only with `geometry=true`.\nCredit geoBoundaries (CC BY 4.0) wherever it is shown."
+          },
+          "level": {
+            "type": "string",
+            "description": "`state` or `lga`.",
+            "example": "state"
+          },
+          "name": {
+            "type": "string",
+            "example": "Lagos"
+          },
+          "parent_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The state of an LGA; null for states."
+          },
+          "served": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a state is served; null for LGAs."
+          }
+        }
+      },
+      "AdminAreaList": {
+        "type": "object",
+        "required": [
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminArea"
+            },
+            "description": "States first, then LGAs, each by name."
+          }
+        }
+      },
+      "AuditActor": {
+        "type": "object",
+        "description": "The staff member who made a change.",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "ada@example.com"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Ada Obi"
+          }
+        }
+      },
+      "AuditEntryPage": {
+        "type": "object",
+        "description": "A page of audit entries.",
+        "required": [
+          "entries",
+          "next_cursor"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEntry"
+            },
+            "description": "Matching entries, newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; null on the last page."
+          }
+        }
+      },
+      "AuditLogEntry": {
+        "type": "object",
+        "description": "One audit entry: who changed which record, how, when and why.",
+        "required": [
+          "id",
+          "actor",
+          "action",
+          "record",
+          "reason",
+          "request_id",
+          "created_at",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "What was done, e.g. `staff.archive`.",
+            "example": "staff.archive"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditActor",
+                "description": "Who made the change; null for changes made by the system."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The recorded state after the change; null when the record was removed."
+          },
+          "before": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The recorded state before the change; null when the record was created."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the change was made."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, as given by the staff member; null when none was given."
+          },
+          "record": {
+            "$ref": "#/components/schemas/AuditRecord"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `x-request-id` of the request that made the change, linking it to the logs."
+          }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "description": "The record a change was made to.",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The record's id within its kind."
+          },
+          "type": {
+            "type": "string",
+            "description": "The kind of record, e.g. `staff`, `driver`, `fare_rule`.",
+            "example": "staff"
+          }
+        }
+      },
       "ChallengeResponse": {
         "type": "object",
         "required": [
@@ -910,6 +2059,164 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "City": {
+        "type": "object",
+        "description": "A city: a named group of LGAs of one state.",
+        "required": [
+          "id",
+          "name",
+          "state_code",
+          "lga_codes",
+          "active",
+          "served",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "False once deactivated."
+          },
+          "boundary": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The union of its LGAs as a GeoJSON MultiPolygon (SRID 4326), only with\n`geometry=true`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lga_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its LGAs' codes, sorted."
+          },
+          "name": {
+            "type": "string",
+            "example": "Lagos"
+          },
+          "served": {
+            "type": "boolean",
+            "description": "Whether it is served now: active and in a served state."
+          },
+          "state_code": {
+            "type": "string",
+            "example": "NG-LA"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CityList": {
+        "type": "object",
+        "required": [
+          "cities"
+        ],
+        "properties": {
+          "cities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/City"
+            },
+            "description": "Every city, deactivated ones included, by state and name."
+          }
+        }
+      },
+      "CodeRequest": {
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "A Nigerian mobile number, as typed: `0803 123 4567`, `+234 803 123 4567`, …",
+            "example": "0803 123 4567"
+          }
+        }
+      },
+      "CodeSent": {
+        "type": "object",
+        "required": [
+          "phone",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the code stops working."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The number the code was sent to, in E.164 form.",
+            "example": "+2348031234567"
+          }
+        }
+      },
+      "CreateCityRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "state_code",
+          "lga_codes",
+          "reason"
+        ],
+        "properties": {
+          "lga_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "LGA codes, all in `state_code` and in no other active city."
+          },
+          "name": {
+            "type": "string",
+            "example": "Lagos"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          },
+          "state_code": {
+            "type": "string",
+            "example": "NG-LA"
+          }
+        }
+      },
+      "CreateRouteRequest": {
+        "type": "object",
+        "required": [
+          "from_state",
+          "to_state",
+          "reason"
+        ],
+        "properties": {
+          "from_state": {
+            "type": "string",
+            "description": "Both states must be served.",
+            "example": "NG-LA"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          },
+          "to_state": {
+            "type": "string",
+            "example": "NG-OY"
           }
         }
       },
@@ -943,6 +2250,111 @@
           }
         }
       },
+      "Driver": {
+        "type": "object",
+        "description": "A driver account.",
+        "required": [
+          "id",
+          "phone",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The verified phone number, E.164.",
+            "example": "+2348031234567"
+          }
+        }
+      },
+      "DriverSessionResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "token_type",
+          "expires_at",
+          "driver"
+        ],
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/Driver"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the session ends if unused; each use moves it forward."
+          },
+          "token": {
+            "type": "string",
+            "description": "Send as `Authorization: Bearer <token>` to driver endpoints. Returned once."
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer"
+          }
+        }
+      },
+      "DriverSignInRequest": {
+        "type": "object",
+        "required": [
+          "phone",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The 6-digit code from the SMS.",
+            "example": "123456"
+          },
+          "phone": {
+            "type": "string",
+            "example": "0803 123 4567"
+          }
+        }
+      },
+      "EditCityRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` deactivates the city, `true` reactivates it; unchanged when omitted."
+          },
+          "lga_codes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The city's LGAs, replacing the current ones; unchanged when omitted."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new name; unchanged when omitted."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          }
+        }
+      },
       "EditRoleRequest": {
         "type": "object",
         "required": [
@@ -960,6 +2372,40 @@
             "type": "string",
             "description": "The new role key; replaces the account's current roles.",
             "example": "finance"
+          }
+        }
+      },
+      "EditRouteRequest": {
+        "type": "object",
+        "required": [
+          "active",
+          "reason"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "`false` deactivates the route, `true` reactivates it (both states must be served)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters."
+          }
+        }
+      },
+      "EditStateRequest": {
+        "type": "object",
+        "required": [
+          "served",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why, recorded in the audit entry. Required, at most 1000 characters.",
+            "example": "Launching in Lagos"
+          },
+          "served": {
+            "type": "boolean"
           }
         }
       },
@@ -1141,6 +2587,64 @@
           }
         }
       },
+      "Route": {
+        "type": "object",
+        "description": "An inter-state route from one state to another.",
+        "required": [
+          "id",
+          "from_state",
+          "to_state",
+          "active",
+          "offered",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "False once deactivated."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from_state": {
+            "type": "string",
+            "example": "NG-LA"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offered": {
+            "type": "boolean",
+            "description": "Whether it is offered now: active, with both states served."
+          },
+          "to_state": {
+            "type": "string",
+            "example": "NG-OY"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RouteList": {
+        "type": "object",
+        "required": [
+          "routes"
+        ],
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            },
+            "description": "Every route, deactivated ones included, by origin and destination."
+          }
+        }
+      },
       "SessionResponse": {
         "type": "object",
         "required": [
@@ -1317,6 +2821,11 @@
       }
     },
     "securitySchemes": {
+      "driver_session": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque driver session token from POST /driver/sign-in."
+      },
       "staff_session": {
         "type": "http",
         "scheme": "bearer",
@@ -1336,6 +2845,18 @@
     {
       "name": "staff",
       "description": "Staff accounts: invite with a role, change roles, archive and restore (admins)"
+    },
+    {
+      "name": "audit",
+      "description": "The audit log: who changed which record, how, when and why (admins)"
+    },
+    {
+      "name": "driver-auth",
+      "description": "Driver sign-in with a Nigerian phone number and a code sent by SMS; sessions and sign-out"
+    },
+    {
+      "name": "service-areas",
+      "description": "Where Chitty operates: imported official boundaries (geoBoundaries, CC BY 4.0), served states, cities as groups of LGAs, and inter-state routes"
     }
   ]
 }

@@ -1,0 +1,19 @@
+meta {
+  name: Sign-out
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/driver/sign-out
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{driverSessionToken}}
+}
+
+assert {
+  res.status: eq 204
+}

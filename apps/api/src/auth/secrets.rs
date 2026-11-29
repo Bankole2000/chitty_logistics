@@ -45,6 +45,40 @@ pub fn token_hash(token: &str) -> Option<[u8; 32]> {
     Some(Sha256::digest(raw).into())
 }
 
+/// Digits in a driver sign-in code.
+pub const SIGN_IN_CODE_DIGITS: usize = 6;
+
+/// A new uniformly random 6-digit code (leading zeros kept), for sending by SMS.
+pub fn new_sign_in_code() -> String {
+    // Rejection sampling: 4_294_000_000 is the largest multiple of 10^6 below 2^32.
+    loop {
+        let n = u32::from_le_bytes(random_bytes());
+        if n < 4_294_000_000 {
+            return format!("{:06}", n % 1_000_000);
+        }
+    }
+}
+
+/// True when `code` has the shape of a sign-in code (6 ASCII digits).
+pub fn is_sign_in_code(code: &str) -> bool {
+    code.len() == SIGN_IN_CODE_DIGITS && code.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The stored hash of a sign-in code. A 6-digit code has too few values for a plain hash to
+/// protect it, so the hash is keyed with the server's secret key (domain-separated from its
+/// use for TOTP secrets) and bound to the code's row and phone number: a copy of the database
+/// alone does not reveal codes, and a hash copied to another row does not match.
+pub fn sign_in_code_hash(key: &SecretKey, code_id: Uuid, phone: &str, code: &str) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(b"chitty driver sign-in code v1\0");
+    h.update(key.0);
+    h.update(code_id.as_bytes());
+    h.update(phone.as_bytes());
+    h.update(b"\0");
+    h.update(code.as_bytes());
+    h.finalize().into()
+}
+
 /// Hashes a password as an argon2id PHC string (default parameters: 19 MiB, 2 passes).
 /// CPU-heavy: call from `spawn_blocking`.
 pub fn hash_password(password: &str) -> Result<String, String> {
@@ -171,6 +205,31 @@ mod tests {
         assert_eq!(token_hash(&token), Some(hash));
         assert_eq!(token_hash("short"), None);
         assert_eq!(token_hash("not base64 at all !!"), None);
+    }
+
+    #[test]
+    fn sign_in_codes_are_six_digits_and_hash_per_key_row_and_phone() {
+        for _ in 0..200 {
+            let c = new_sign_in_code();
+            assert!(is_sign_in_code(&c), "{c}");
+        }
+        assert!(!is_sign_in_code("12345"));
+        assert!(!is_sign_in_code("12345a"));
+        assert!(!is_sign_in_code("١٢٣٤٥٦"));
+        let key = SecretKey([5; 32]);
+        let id = Uuid::new_v4();
+        let h = sign_in_code_hash(&key, id, "+2348031234567", "123456");
+        assert_eq!(h, sign_in_code_hash(&key, id, "+2348031234567", "123456"));
+        assert_ne!(h, sign_in_code_hash(&key, id, "+2348031234567", "123457"));
+        assert_ne!(
+            h,
+            sign_in_code_hash(&key, Uuid::new_v4(), "+2348031234567", "123456")
+        );
+        assert_ne!(h, sign_in_code_hash(&key, id, "+2348031234568", "123456"));
+        assert_ne!(
+            h,
+            sign_in_code_hash(&SecretKey([6; 32]), id, "+2348031234567", "123456")
+        );
     }
 
     #[test]

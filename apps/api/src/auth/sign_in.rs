@@ -453,11 +453,11 @@ pub async fn sign_in(
     Json(body): Json<SignInRequest>,
 ) -> Result<Response, ApiError> {
     let account_key = body.email.trim().to_lowercase();
-    let attempt =
-        match rate_limit::begin(&state.db, &state.config.staff_auth, &account_key, &ip).await? {
-            Outcome::Allowed(a) => a,
-            Outcome::Limited(r) => return Ok(r.into_response()),
-        };
+    let limit = state.config.staff_auth.sign_in_limit();
+    let attempt = match rate_limit::begin(&state.db, &limit, &account_key, &ip).await? {
+        Outcome::Allowed(a) => a,
+        Outcome::Limited(r) => return Ok(r.into_response()),
+    };
 
     let staff: Option<(Uuid, String, Option<String>, bool)> = sqlx::query_as(
         "SELECT id, status, password_hash, totp_confirmed_at IS NOT NULL
@@ -578,11 +578,11 @@ pub async fn verify(
     };
 
     let account_key = email.to_lowercase();
-    let attempt =
-        match rate_limit::begin(&state.db, &state.config.staff_auth, &account_key, &ip).await? {
-            Outcome::Allowed(a) => a,
-            Outcome::Limited(r) => return Ok(r.into_response()),
-        };
+    let limit = state.config.staff_auth.sign_in_limit();
+    let attempt = match rate_limit::begin(&state.db, &limit, &account_key, &ip).await? {
+        Outcome::Allowed(a) => a,
+        Outcome::Limited(r) => return Ok(r.into_response()),
+    };
 
     let Some(secret) = secrets::decrypt_totp_secret(
         &state.config.staff_auth.totp_encryption_key,
@@ -685,7 +685,7 @@ pub async fn verify(
     .await?;
     tx.commit().await?;
     attempt.succeeded(&state.db).await?;
-    rate_limit::clear_account(&state.db, &account_key).await?;
+    rate_limit::clear_account(&state.db, &limit, &account_key).await?;
 
     let identity = StaffIdentity::load(&state.db, staff_id)
         .await?
