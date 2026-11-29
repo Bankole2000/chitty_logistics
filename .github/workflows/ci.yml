@@ -140,6 +140,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
+          # setup-node caches automatically when package.json names a packageManager,
+          # which runs pnpm before the next step installs it.
+          package-manager-cache: false
       - name: Enable the pnpm version pinned in package.json
         run: npm install --global corepack@latest && corepack enable && pnpm --version
       - name: Install
