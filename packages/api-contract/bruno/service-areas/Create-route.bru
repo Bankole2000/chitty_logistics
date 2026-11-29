@@ -1,0 +1,39 @@
+meta {
+  name: Create route
+  type: http
+  seq: 7
+}
+
+docs {
+  Offers a route from one served state to another (serve Oyo first with "Edit state");
+  the reverse direction is a separate route. 409 route_exists for a pair that has one.
+  Stores routeId. Needs service_area.edit.
+}
+
+post {
+  url: {{baseUrl}}/service-areas/routes
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+body:json {
+  {
+    "from_state": "NG-LA",
+    "to_state": "NG-OY",
+    "reason": "Lagos to Ibadan demand"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("routeId", res.body.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}

@@ -1,8 +1,13 @@
 use std::{path::Path, process::ExitCode};
 
-use api::config::Config;
+use api::{
+    boundaries::{self, Level},
+    config::Config,
+};
 
 const USAGE: &str = "usage: api [serve | migrate | create-admin --email <email> --name <name>
+           | import-boundaries (--download | --file <path> --level state|lga
+                                [--source-version <version>])
            | openapi (--out <file> | --check [<file>])]
 
   serve              Start the server (default)
@@ -11,6 +16,14 @@ const USAGE: &str = "usage: api [serve | migrate | create-admin --email <email> 
                      Create an active admin and print a one-time enrolment token, with
                      which they choose a password and enrol an authenticator app
                      (POST /staff/enrolment). No default credentials exist.
+  import-boundaries --download
+                     Download Nigeria's states and LGAs from the pinned geoBoundaries
+                     release (needs curl), check their SHA-256 checksums and import them.
+                     A mismatch imports nothing. Run after migrations; safe to re-run.
+  import-boundaries --file <path> --level state|lga [--source-version <version>]
+                     Import a geoBoundaries GeoJSON file already downloaded (ADM1 is
+                     state, ADM2 is lga; states first). The version defaults to the
+                     pinned release's.
   openapi --out <file>
                      Write the OpenAPI 3.1 spec (JSON) to <file>, e.g.
                      packages/api-contract/openapi.json. Needs no database.
@@ -43,6 +56,13 @@ async fn main() -> ExitCode {
         Some("migrate") => migrate(config).await,
         Some("create-admin") => match create_admin_args(&args[1..]) {
             Ok((email, name)) => create_admin(config, &email, &name).await,
+            Err(e) => {
+                eprintln!("{e}\n\n{USAGE}");
+                return ExitCode::FAILURE;
+            }
+        },
+        Some("import-boundaries") => match import_args(&args[1..]) {
+            Ok(import) => import_boundaries(config, import).await,
             Err(e) => {
                 eprintln!("{e}\n\n{USAGE}");
                 return ExitCode::FAILURE;
@@ -112,6 +132,73 @@ async fn create_admin(
         expires = created.expires_at.to_rfc3339(),
         token = created.enrolment_token,
     );
+    Ok(())
+}
+
+/// What `import-boundaries` should import.
+enum Import {
+    Download,
+    File {
+        path: String,
+        level: Level,
+        source_version: String,
+    },
+}
+
+/// `--download`, or `--file <path> --level state|lga [--source-version <v>]` in any order.
+fn import_args(args: &[String]) -> Result<Import, String> {
+    if args == ["--download"] {
+        return Ok(Import::Download);
+    }
+    let (mut file, mut level, mut version) = (None, None, None);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let slot = match flag.as_str() {
+            "--file" => &mut file,
+            "--level" => &mut level,
+            "--source-version" => &mut version,
+            other => return Err(format!("unknown argument {other:?}")),
+        };
+        *slot = Some(it.next().ok_or(format!("{flag} needs a value"))?.clone());
+    }
+    let (Some(path), Some(level)) = (file, level) else {
+        return Err("import-boundaries needs --download, or --file and --level".into());
+    };
+    let level = Level::from_key(&level).ok_or("--level must be state or lga")?;
+    Ok(Import::File {
+        path,
+        level,
+        source_version: version.unwrap_or_else(|| boundaries::RELEASE.version.into()),
+    })
+}
+
+async fn import_boundaries(
+    config: Config,
+    import: Import,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let db = api::pool(&config)?;
+    let reports = match import {
+        Import::Download => {
+            boundaries::download_and_import(&db, &boundaries::RELEASE, boundaries::curl).await?
+        }
+        Import::File {
+            path,
+            level,
+            source_version,
+        } => {
+            let bytes = std::fs::read(&path).map_err(|e| format!("could not read {path}: {e}"))?;
+            vec![boundaries::import_geojson(&db, level, &bytes, &source_version).await?]
+        }
+    };
+    for r in reports {
+        println!(
+            "Imported {level} boundaries: {inserted} new, {updated} updated.",
+            level = r.level,
+            inserted = r.inserted,
+            updated = r.updated
+        );
+    }
+    println!("Credit: {}", boundaries::ATTRIBUTION);
     Ok(())
 }
 

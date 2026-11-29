@@ -1,0 +1,27 @@
+meta {
+  name: Sign-in code
+  type: http
+  seq: 1
+}
+
+docs {
+  Sends a 6-digit code by SMS to DRIVER_PHONE from your environment (a Nigerian mobile
+  number, e.g. 0803 123 4567). With API_ENV=development the api logs the message instead of
+  sending it; read the code from the api's log for "Sign-in".
+}
+
+post {
+  url: {{baseUrl}}/driver/sign-in/code
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "phone": "{{process.env.DRIVER_PHONE}}"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
