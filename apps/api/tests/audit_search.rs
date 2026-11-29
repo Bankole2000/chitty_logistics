@@ -274,10 +274,11 @@ async fn filtering_by_date_range_is_inclusive_at_both_ends(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(ids(&body), vec![e[3], e[2], e[1]]);
 
-    // Offsets are honoured: 10:00 in Lagos (UTC+1) is 09:00 UTC.
+    // Offsets are honoured: 09:00 in Lagos (UTC+1) is 08:00 UTC, so the 08:00 UTC entry is
+    // included; reading the time as UTC would leave it out.
     let (_, body) = get(
         &db,
-        "/audit-entries?from=2026-11-03T10:00:00%2B01:00",
+        "/audit-entries?from=2026-11-03T09:00:00%2B01:00",
         &admin.token,
     )
     .await;
