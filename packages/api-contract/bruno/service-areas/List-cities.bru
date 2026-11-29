@@ -1,0 +1,24 @@
+meta {
+  name: List cities
+  type: http
+  seq: 3
+}
+
+docs {
+  Every city with its LGAs, deactivated ones included. Filter with state=<code>; add
+  geometry=true for each city's boundary. Needs service_area.edit or fare_rule.edit.
+}
+
+get {
+  url: {{baseUrl}}/service-areas/cities
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,39 @@
+meta {
+  name: List admin areas
+  type: http
+  seq: 1
+}
+
+docs {
+  The imported states and LGAs (run `api import-boundaries --download` first). Lists the
+  LGAs of Lagos and stores the first three codes as lgaCode1..3 for "Create city". Add
+  geometry=true for GeoJSON boundaries (credit geoBoundaries, CC BY 4.0). Needs
+  service_area.edit or fare_rule.edit.
+}
+
+get {
+  url: {{baseUrl}}/admin-areas?level=lga&state=NG-LA
+  body: none
+  auth: bearer
+}
+
+params:query {
+  level: lga
+  state: NG-LA
+}
+
+auth:bearer {
+  token: {{staffSessionToken}}
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.areas.length >= 3) {
+    bru.setVar("lgaCode1", res.body.areas[0].code);
+    bru.setVar("lgaCode2", res.body.areas[1].code);
+    bru.setVar("lgaCode3", res.body.areas[2].code);
+  }
+}
+
+assert {
+  res.status: eq 200
+}

@@ -2,12 +2,14 @@
 
 pub mod audit;
 pub mod auth;
+pub mod boundaries;
 pub mod config;
 pub mod driver;
 pub mod error;
 pub mod health;
 pub mod openapi;
 pub mod request_id;
+pub mod service_areas;
 pub mod staff;
 pub mod state;
 
@@ -74,6 +76,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .merge(auth::sign_in::routes())
         .merge(staff::routes())
+        .merge(service_areas::routes())
         // The staff sign-in layer: turns a valid staff session token into a StaffIdentity.
         // It covers only the routes above; driver routes have their own layer.
         .route_layer(middleware::from_fn_with_state(
