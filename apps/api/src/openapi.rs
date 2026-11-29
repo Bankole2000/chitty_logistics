@@ -47,6 +47,9 @@ pub const GENERATE_COMMAND: &str =
         crate::staff::archive,
         crate::staff::restore,
         crate::audit::search::list,
+        crate::driver::sign_in::request_code,
+        crate::driver::sign_in::sign_in,
+        crate::driver::sign_in::sign_out,
         crate::service_areas::list_admin_areas,
         crate::service_areas::edit_state,
         crate::service_areas::list_cities,
@@ -57,12 +60,13 @@ pub const GENERATE_COMMAND: &str =
         crate::service_areas::edit_route,
     ),
     components(schemas(ErrorBody, ErrorDetail, Health)),
-    modifiers(&StaffSessionScheme),
+    modifiers(&StaffSessionScheme, &DriverSessionScheme),
     tags(
         (name = "health", description = "Liveness of the api and its database"),
         (name = "staff-auth", description = "Staff sign-in with email, password and an authenticator code; sessions and sign-out"),
         (name = "staff", description = "Staff accounts: invite with a role, change roles, archive and restore (admins)"),
         (name = "audit", description = "The audit log: who changed which record, how, when and why (admins)"),
+        (name = "driver-auth", description = "Driver sign-in with a Nigerian phone number and a code sent by SMS; sessions and sign-out"),
         (name = "service-areas", description = "Where Chitty operates: imported official boundaries (geoBoundaries, CC BY 4.0), served states, cities as groups of LGAs, and inter-state routes"),
     ),
 )]
@@ -82,6 +86,28 @@ impl Modify for StaffSessionScheme {
                         .scheme(HttpAuthScheme::Bearer)
                         .description(Some(
                             "Opaque staff session token from POST /staff/sign-in/verify.",
+                        ))
+                        .build(),
+                ),
+            );
+        }
+    }
+}
+
+/// The `driver_session` security scheme: the opaque token from `POST /driver/sign-in`. It
+/// is not accepted where `staff_session` is required, nor the reverse.
+struct DriverSessionScheme;
+
+impl Modify for DriverSessionScheme {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "driver_session",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .description(Some(
+                            "Opaque driver session token from POST /driver/sign-in.",
                         ))
                         .build(),
                 ),
