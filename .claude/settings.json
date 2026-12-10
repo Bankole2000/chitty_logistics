@@ -48,7 +48,10 @@
       "Bash(dart run:*)",
       "Bash(dart test:*)",
       "Bash(dart format:*)",
-      "Bash(dart analyze:*)"
+      "Bash(dart analyze:*)", 
+      "Bash(node tools/build-bundle.mjs:*)", 
+      "Bash(git merge origin/:*)", 
+      "Bash(gh run view:*)"
     ],
     "deny": [
       "Bash(gh pr merge:*)",
@@ -71,7 +74,9 @@
       "Read(**/.env.local)",
       "Read(**/.env.*.local)",
       "Edit(**/.env)",
-      "Edit(**/.env.local)"
+      "Edit(**/.env.local)",
+      "Bash(node scripts/agent.mjs release:*)",
+      "Bash(scripts/agent release:*)"
     ]
   },
   "hooks": {

@@ -1,6 +1,6 @@
 # Document reviews
 
-Review files written by `tools/doc-reviewer.html`, one per reviewed document per review, named `YYYY-MM-DD-<DOCUMENT>.md` (a `-2`, `-3` suffix is added for repeat reviews on the same day).
+Review files written by `tools/doc-reviewer.html`, one per reviewed document per review, named `YYYY-MM-DD-<DOCUMENT>.md` (a `-2`, `-3` suffix is added for repeat reviews on the same day). When two reviewed documents share a file name, the name is their path with `-` for `/` (e.g. `docs-TECHNICAL` beside a root `TECHNICAL.md`). The reviewer shows these files read-only and uses them to show only what changed next time.
 
 `YYYY-MM-DD-project-setup.md` holds the project facts (repository, owners, apps, conventions) and lists every file they must be applied to; the agent applies it before the document reviews.
 

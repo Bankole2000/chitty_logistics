@@ -16,6 +16,8 @@ const blocked = [
   'gh api repos/o/r/issues/3/labels -f labels[]=human:merge-ok',
   'node scripts/agent.mjs approve-journey J-12',
   'scripts/agent approve-milestone M1',
+  'scripts/agent release 12',
+  'node scripts/agent.mjs release 12',
   'git push origin main',
   'git push origin HEAD:refs/heads/main',
   'git push --force origin 12-x',
@@ -38,6 +40,10 @@ const blocked = [
   'gh issue comment 3 --body "<!-- agent:approval journey=J-12 hash=abc -->"',
 ];
 const allowed = [
+  'scripts/agent fixed 12 --summary "merged main in"',
+  'scripts/agent fix-next',
+  'scripts/agent apply-next',
+  'git merge origin/main',
   'gh pr view 3',
   'gh pr list -l human:merge-ok',
   'gh pr review 3 --comment --body-file r.md',

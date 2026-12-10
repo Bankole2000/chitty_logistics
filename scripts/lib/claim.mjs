@@ -71,6 +71,45 @@ export function worktrees(cwd) {
   return out.slice(1); // the first is the main checkout
 }
 
+/**
+ * Takes a lock branch (agent-lock/…) on the remote: a commit on top of `onto` (which must be
+ * in the local repository), pushed only if the branch doesn't exist yet. The commit's date
+ * is when the lock was taken, so `cleanup --stale` can release locks of sessions that died.
+ * @returns {boolean} whether this caller got the lock
+ */
+export function takeLock({ cwd, remote = 'origin', ref, onto, claimant }) {
+  const tree = git(['rev-parse', `${onto}^{tree}`], { cwd });
+  const nonce = randomBytes(4).toString('hex');
+  const sha = git(['commit-tree', tree, '-p', onto, '-m', `chore: lock ${ref} (${claimant}, ${nonce})`], { cwd });
+  try {
+    git(['push', '--porcelain', `--force-with-lease=refs/heads/${ref}:`, remote, `${sha}:refs/heads/${ref}`], { cwd });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Remote branches under a prefix with the age of their tip commit: [{ ref, ageHours }]. */
+export function remoteBranchAges({ cwd, remote = 'origin', prefix, now = Date.now() }) {
+  git(['fetch', '--quiet', '--prune', remote, `+refs/heads/${prefix}*:refs/remotes/${remote}/${prefix}*`], { cwd });
+  const out = git(['for-each-ref', '--format=%(refname)|%(committerdate:unix)', `refs/remotes/${remote}/${prefix}`], { cwd });
+  return out.split('\n').filter(Boolean).map((l) => {
+    const [full, ts] = l.split('|');
+    return { ref: full.replace(`refs/remotes/${remote}/`, ''), ageHours: (now / 1000 - Number(ts)) / 3600 };
+  });
+}
+
+/** Hours since the last commit on a remote branch (fetched first), or null if it doesn't exist. */
+export function branchAgeHours({ cwd, remote = 'origin', branch, now = Date.now() }) {
+  try {
+    git(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { cwd });
+    const ts = Number(git(['log', '-1', '--format=%ct', `refs/remotes/${remote}/${branch}`], { cwd }));
+    return (now / 1000 - ts) / 3600;
+  } catch {
+    return null;
+  }
+}
+
 /** Deletes the remote branch only if it still points at our claim commit. */
 export function releaseBranch({ cwd, remote = 'origin', branch, sha }) {
   try {

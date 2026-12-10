@@ -23,7 +23,7 @@ matches=$(grep -rnIE '(^|[^$])\{\{' . \
   --exclude-dir=reviews --exclude-dir=.worktrees --exclude-dir=templates --exclude-dir=bruno \
   --exclude='*.vue' --exclude='*.svelte' --exclude='*.hbs' --exclude='*.handlebars' \
   --exclude='*.mustache' --exclude='*.njk' --exclude='*.liquid' --exclude='*.jinja' --exclude='*.j2' \
-  --exclude=check-placeholders.sh \
+  --exclude=check-placeholders.sh --exclude=docs-bundle.js \
   | grep -vF '{{process.env.' || true)
 
 if [ -n "$matches" ]; then

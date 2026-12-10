@@ -17,18 +17,33 @@
 //                                 by task key), with waves, coverage and wave contracts
 //   review <pr> --body-file <f>   Post an agent review ("Verdict: …") and re-run the risk gate
 //   review-next                   Take the next PR that needs an agent review, in its own worktree
+//   fix-next                      Take the oldest stuck PR (conflict, failed CI, changes requested)
+//                                 in its branch's worktree and print the fix brief
+//   fixed <pr> --summary <text>   Push the fix and record the round (--handover <text>: give the
+//                                 PR to the owner instead)
+//   apply-next                    Take the open document reviews (docs/reviews/) to apply, on the
+//                                 docs-review-apply branch, and print the editor brief
 //   work                          Claim the next task in its own worktree and print its brief
-//   loop --role work|review [--name <n>] [--max <n>] [--wait <seconds>] [--cmd "<agent command>"]
-//                                 Run agent sessions one task (or review) at a time
-//   swarm [--workers 2] [--reviewers 1] [--wait <seconds>] [--cmd "<agent command>"]
+//   loop --role work|review|fix|apply [--name <n>] [--max <n>] [--wait <seconds>]
+//        [--timeout <minutes>] [--cmd "<agent command>"]
+//                                 Run agent sessions one job at a time; a session that runs past
+//                                 the timeout is stopped (agents.sessionTimeoutMinutes)
+//   swarm [--workers 2] [--reviewers 1] [--fixers 1] [--editors 1] [--wait <seconds>]
+//         [--timeout <minutes>] [--cmd "<agent command>"]
 //                                 Several loops at once, each in its own process
-//   cleanup                       Remove worktrees and review locks of merged or closed work
+//   cleanup [--stale <hours>]     Remove worktrees and locks of merged or closed work; release
+//                                 locks and block claims with no commits for that long
+//                                 (agents.staleClaimHours)
 //   risk [--base origin/main]     Risk of the current branch, as the risk gate will judge it
-//   digest                        What needs the owner: approvals, questions, PRs to merge
+//   digest [--watch <seconds>] [--post]
+//                                 What needs the owner; --watch prints it again when that changes;
+//                                 --post keeps the "[Digest] Needs me" issue up to date
+//   doctor                        Check the repository setup and print the next step
 //
 // Human only (refused inside Claude Code, and blocked by .claude/hooks/guard.mjs):
 //   approve-journey <J-xx|Platform> [--milestone M1] [--dry-run]
 //   approve-milestone <M1> [--dry-run]
+//   release <issue>               Put a claimed task back in Todo and delete its branch
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -36,10 +51,11 @@ import { fileURLToPath } from 'node:url';
 import { hostname, tmpdir } from 'node:os';
 import {
   PLATFORM, specIndex, lintTask, journeyOf, approvalHash, branchName, compareTasks, milestoneKey,
-  sections, docsApproval, roadmapMilestones, planWaves, uncoveredFeatures,
+  sections, docsApproval, roadmapMilestones, planWaves, uncoveredFeatures, parseProjectLine,
 } from './lib/ready.mjs';
 import { classify, breakingOpenApiChanges, matchesAny, AUTHOR_MARK, REVIEWER_MARK } from './lib/risk.mjs';
-import { claimBranch, releaseBranch, git, worktreePath, worktrees, mainRoot } from './lib/claim.mjs';
+import { claimBranch, releaseBranch, git, worktreePath, worktrees, mainRoot, takeLock, remoteBranchAges, branchAgeHours } from './lib/claim.mjs';
+import { stuckReason, fixRounds, agentSettings } from './lib/stuck.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);
@@ -48,6 +64,10 @@ const RULES = JSON.parse(read('.github/risk-rules.json') || '{}');
 const APPROVAL_MARK = /<!-- agent:approval journey=(\S+) hash=([0-9a-f]+)(?: by=(\S+))? -->/;
 const VERDICT_FIRST_LINE = /^\s*Verdict:\s*(Approve|Request changes|Comment only)\s*$/i;
 const DEFAULT_CMD = process.env.AGENT_CMD || 'claude -p --permission-mode acceptEdits';
+// Loop settings with defaults (.github/risk-rules.json, "agents"): session timeout, stale claims, fix rounds.
+const SETTINGS = agentSettings(RULES);
+const HUMAN_LABEL = 'needs:human-input';
+const APPLY_BRANCH = 'docs-review-apply';
 
 // ---------- gh ----------
 function gh(args, { input, json = false, allowFail = false } = {}) {
@@ -77,8 +97,7 @@ function repo() {
 
 /** Project from docs/GITHUB.md ("- Project: <owner> #<number>"), or none (label fallback). */
 function projectConfig() {
-  const m = read('docs/GITHUB.md').match(/^- Project:\s*@?([\w.-]+)\s+#(\d+)/m);
-  return m ? { owner: m[1], number: Number(m[2]) } : null;
+  return parseProjectLine(read('docs/GITHUB.md'));
 }
 
 /** A temporary file with the given text, for gh --body-file. */
@@ -87,7 +106,6 @@ function tempFile(name, text) {
   writeFileSync(p, text);
   return p;
 }
-const sleep = (s) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
 
 // ---------- fields: Project #N, or labels without a Project (docs/GITHUB.md) ----------
 const FIELD_LABELS = {
@@ -410,9 +428,7 @@ function takeReview() {
   for (const pr of reviewCandidates()) {
     const lock = lockBranch(pr);
     git(['fetch', '--quiet', 'origin', `pull/${pr.number}/head`], { cwd: ROOT });
-    try {
-      git(['push', '--porcelain', `--force-with-lease=refs/heads/${lock}:`, 'origin', `${pr.headRefOid}:refs/heads/${lock}`], { cwd: ROOT });
-    } catch { continue; } // another reviewer has it
+    if (!takeLock({ cwd: ROOT, ref: lock, onto: pr.headRefOid, claimant: claimant() })) continue; // another reviewer has it
     const path = worktreePath(ROOT, `review-${pr.number}-${pr.headRefOid.slice(0, 7)}`);
     if (!existsSync(path)) git(['worktree', 'add', '--detach', path, pr.headRefOid], { cwd: ROOT });
     const level = labelsOf(pr).find((l) => l.startsWith('risk:'))?.slice(5) ?? 'low';
@@ -433,6 +449,288 @@ Review pull request #${pr.number}: ${pr.title} (risk: ${level}). This folder (${
 
 Approve only when every criterion has evidence and nothing is blocking. You didn't write this code; judge it on its own.
 `;
+}
+
+// ---------- fixing stuck pull requests ----------
+const prComment = (n, body) => gh(['pr', 'comment', String(n), '--body-file', '-'], { input: body });
+const issueOfBranch = (branch) => Number(String(branch).match(/^(\d+)-/)?.[1]) || null;
+const fixLock = (pr) => `agent-lock/fix-${pr.number}-${pr.headRefOid.slice(0, 7)}`;
+const PR_FIELDS = 'number,title,isDraft,labels,headRefName,headRefOid,body,mergeable,statusCheckRollup,url';
+
+/** Open PRs that are stuck (conflict, failed CI, changes requested), oldest first. */
+function stuckPrs() {
+  const prs = gh(['pr', 'list', '--state', 'open', '--limit', '100', '--json', PR_FIELDS], { json: true });
+  const out = [];
+  for (const p of prs) {
+    if (p.isDraft || labelsOf(p).includes(HUMAN_LABEL)) continue;
+    // Reviews only matter while the PR carries agent:reviewed (new commits remove it).
+    const reviews = labelsOf(p).includes(RULES.agentReviewLabel)
+      ? gh(['pr', 'view', String(p.number), '--json', 'reviews'], { json: true }).reviews : [];
+    const s = stuckReason({ ...p, reviews }, { ignoreChecks: [RULES.statusContext ?? 'risk-gate', 'risk gate (evaluate)'], humanLabel: HUMAN_LABEL });
+    if (s) out.push({ pr: p, ...s });
+  }
+  return out.sort((a, b) => a.pr.number - b.pr.number);
+}
+
+/** Hands a PR to the owner: needs:human-input on the PR, with the reason. */
+function handToOwner(pr, why) {
+  gh(['pr', 'edit', String(pr.number), '--add-label', HUMAN_LABEL], { allowFail: true });
+  prComment(pr.number, `**Needs the owner.** ${why}\n\nRemove \`${HUMAN_LABEL}\` from this PR to let a fixer agent try again.`);
+}
+
+/** The PR's branch, checked out in its worktree and up to date with the remote. Throws if it can't be. */
+function branchWorktree(branch) {
+  const path = worktreePath(ROOT, branch);
+  git(['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: ROOT });
+  if (existsSync(path)) {
+    if (git(['status', '--porcelain'], { cwd: path })) throw new Error(`${path} has uncommitted changes`);
+    git(['merge', '--ff-only', `origin/${branch}`], { cwd: path });
+  } else if (git(['branch', '--list', branch], { cwd: ROOT })) {
+    git(['worktree', 'add', path, branch], { cwd: ROOT });
+    git(['merge', '--ff-only', `origin/${branch}`], { cwd: path });
+  } else {
+    git(['worktree', 'add', '-b', branch, path, `origin/${branch}`], { cwd: ROOT });
+    git(['branch', `--set-upstream-to=origin/${branch}`, branch], { cwd: ROOT });
+  }
+  return path;
+}
+
+/** Takes the oldest stuck PR: a lock per head commit, and its branch's worktree. */
+function takeFix() {
+  for (const s of stuckPrs()) {
+    const { pr } = s;
+    const comments = gh(['api', `repos/${repo().nwo}/issues/${pr.number}/comments`, '--paginate'], { json: true }) ?? [];
+    const rounds = fixRounds(comments);
+    if (rounds >= SETTINGS.maxFixRounds) {
+      handToOwner(pr, `${rounds} fix rounds haven't settled it (${s.detail}; limit: agents.maxFixRounds in .github/risk-rules.json).`);
+      continue;
+    }
+    const lock = fixLock(pr);
+    git(['fetch', '--quiet', 'origin', `pull/${pr.number}/head`], { cwd: ROOT });
+    if (!takeLock({ cwd: ROOT, ref: lock, onto: pr.headRefOid, claimant: claimant() })) continue; // another fixer has it
+    let path;
+    try { path = branchWorktree(pr.headRefName); } catch (e) {
+      releaseLock(lock);
+      console.error(`PR #${pr.number}: can't check out ${pr.headRefName} (${String(e.message).split('\n')[0]}); skipped.`);
+      continue;
+    }
+    const n = issueOfBranch(pr.headRefName);
+    // Best effort: the fix goes ahead even if the task can't be updated (e.g. it was closed).
+    if (n) { try { new Board().set(getIssue(n), 'Status', 'In Progress'); } catch (e) { console.error(`#${n}: ${e.message.split('\n')[0]}`); } }
+    return { ...s, pr, path, lock, rounds };
+  }
+  return null;
+}
+
+function fixBrief({ pr, reason, detail, review, checks, path, rounds }, name) {
+  const def = repo().defaultBranch;
+  const what = {
+    conflict: `It conflicts with ${def}. Merge ${def} in (git fetch origin, then git merge origin/${def}) and resolve each conflict keeping the intent of both sides: the other change is already merged and approved. Don't rebase.`,
+    ci: `These checks failed on its head commit:\n${(checks ?? []).map((c) => `- ${c.name}${c.url ? ` (${c.url})` : ''}`).join('\n')}\nRead the logs (gh pr checks ${pr.number}; gh run view <run id> --log-failed), reproduce the failure with the README Commands, and fix the cause, not the test.`,
+    changes: `The agent review of its head commit asks for changes. Fix every [blocking] finding; fix non-blocking ones where they are cheap. If you disagree with a finding, don't change the code for it: say why in your summary.\n\nThe review:\n${review ?? ''}`,
+  }[reason];
+  return `You are ${name}, a fixer agent for this repository. Follow AGENTS.md.
+
+Pull request #${pr.number}: ${pr.title} is stuck: ${detail}. This folder (${path}) is a worktree of its branch ${pr.headRefName}. Work only here and only on what is below: don't widen the PR's scope. This is fix round ${rounds + 1} of at most ${SETTINGS.maxFixRounds}.
+
+${what}
+
+1. Make the fix and commit it (Conventional Commits). Run the checks in the README Commands for every app the PR changes.
+2. Run: scripts/agent fixed ${pr.number} --summary "<what you changed, finding by finding>"
+   It pushes the branch and records the round; the reviewers then look at it again.
+3. If it can't be fixed without the owner (a decision, missing access, a conflict between approved documents), run:
+   scripts/agent fixed ${pr.number} --handover "<what is needed from the owner>"
+
+Stop after step 2 or 3.
+`;
+}
+
+// ---------- applying document reviews ----------
+// Review files in docs/reviews/ on the default branch whose "Review status" is Open, in the
+// order AGENTS.md applies them: the project setup review, then FEATURES.md, then the rest.
+function openReviewFiles() {
+  const def = `origin/${repo().defaultBranch}`;
+  git(['fetch', '--quiet', 'origin'], { cwd: ROOT });
+  let listing = '';
+  try { listing = git(['ls-tree', '--name-only', `${def}:docs/reviews`], { cwd: ROOT }); } catch { return []; }
+  const names = listing.split('\n')
+    .filter((n) => /\.md$/i.test(n) && !/^readme\.md$/i.test(n));
+  const open = names.filter((n) => /^- Review status: Open\s*$/m.test(git(['show', `${def}:docs/reviews/${n}`], { cwd: ROOT })));
+  const rank = (n) => (/-project-setup(-\d+)?\.md$/.test(n) ? 0 : /-FEATURES(-\d+)?\.md$/i.test(n) ? 1 : 2);
+  return open.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((n) => `docs/reviews/${n}`);
+}
+
+/** One editor at a time: the docs-review-apply branch is the lock, until its PR merges. */
+function takeApply() {
+  const files = openReviewFiles();
+  if (!files.length) return null;
+  const path = worktreePath(ROOT, APPLY_BRANCH);
+  const remote = git(['ls-remote', '--heads', 'origin', `refs/heads/${APPLY_BRANCH}`], { cwd: ROOT });
+  if (remote) return null; // an editor is at work, or its PR is waiting for the owner
+  // A worktree left from an earlier, merged apply.
+  if (existsSync(path)) { try { git(['worktree', 'remove', '--force', path], { cwd: ROOT }); } catch { /* gone */ } }
+  try { git(['branch', '-D', APPLY_BRANCH], { cwd: ROOT }); } catch { /* none */ }
+  const r = claimBranch({ cwd: ROOT, base: `origin/${repo().defaultBranch}`, branch: APPLY_BRANCH, claimant: claimant(), worktree: path });
+  return r.ok ? { files, branch: APPLY_BRANCH, path: r.path, sha: r.sha } : null;
+}
+
+function applyBrief({ files, path }, name) {
+  return `You are ${name}, an editor agent for this repository. Follow AGENTS.md, "Applying doc reviews", exactly.
+
+These document reviews are open; apply them in this order:
+${files.map((f) => `- ${f}`).join('\n')}
+
+This folder (${path}) is a worktree of branch ${APPLY_BRANCH}. Work only here.
+
+1. Apply each review as AGENTS.md says: the entries it asks for and nothing else, a resolution for every entry, the document header (Version, Last updated, Status only as a review file allows), the review file's status, and the review:focus line. Running setup-github.sh without --dry-run is not yours: leave that entry pending for the owner.
+2. If FEATURES.md, the PRD or ROADMAP.md changed, run node scripts/check-features.mjs --write. Then run node --test scripts/test/ and node scripts/check-features.mjs.
+3. Commit, write the PR body (one short section per review file: what you applied, and under "Please look at" anything you didn't apply and why), then run:
+   scripts/agent pr --title "docs: apply reviews" --body-file <file>
+   Document changes are high risk, so the owner reviews and merges it.
+
+Stop once the PR is open.
+`;
+}
+
+// ---------- what needs the owner ----------
+/** The Project board, or null when this token can't read it (e.g. GITHUB_TOKEN in an Action). */
+function tryBoard() {
+  try { return new Board(); } catch (e) { return { error: e.message }; }
+}
+
+/**
+ * The digest as sections. Owner sections need the owner; the rest is information. ownerHash
+ * changes only when the owner sections change, so --watch and --post don't repeat themselves.
+ */
+function digestData() {
+  const board = tryBoard();
+  const boardOk = !board.error;
+  const index = spec();
+  const tasks = openTasks();
+  const plans = planQuestions();
+  const sections = [];
+  const section = (title, lines, owner) => { if (lines.length) sections.push({ title, lines, owner }); };
+  const prs = gh(['pr', 'list', '--state', 'open', '--json', 'number,title,isDraft,labels,url'], { json: true });
+  const low = (p) => labelsOf(p).some((l) => l === RULES.riskLabels?.low || l === RULES.riskLabels?.medium);
+  section('Pull requests waiting for your merge or human:merge-ok', prs
+    .filter((p) => !p.isDraft && !labelsOf(p).includes(RULES.humanOkLabel) && !low(p))
+    .map((p) => `- #${p.number} ${p.title} (${labelsOf(p).find((l) => l.startsWith('risk:')) ?? 'risk not judged yet'})`), true);
+  section('Pull requests handed to you (needs:human-input)', prs
+    .filter((p) => labelsOf(p).includes(HUMAN_LABEL)).map((p) => `- #${p.number} ${p.title}`), true);
+  section('Questions and blocked tasks (needs:human-input)', tasks
+    .filter((i) => i.labels.some((l) => l.name === HUMAN_LABEL))
+    .map((i) => `- #${i.number} ${i.title}${boardOk ? ` (${board.get(i, 'Status')})` : ''}`), true);
+  section('Plans with open questions', [...plans].filter(([, q]) => q).map(([k]) => `- ${k}: answer on its [Plan] issue`), true);
+  if (boardOk) {
+    const awaiting = new Map();
+    for (const i of tasks) {
+      if (board.get(i, 'Human Review') === 'Approved' && approvalHolds(i, board, { fix: false })) continue;
+      const problems = lint(i, board, index);
+      const j = board.get(i, 'Journey') || journeyOf(i.body ?? '', index);
+      const ms = milestoneKey(i.milestone?.title);
+      // Tasks the approved documents will approve don't need the owner.
+      if (!problems.length && docsApproval({ body: i.body ?? '', index, milestone: i.milestone?.title, docs: DOCS(), roadmap: read('docs/ROADMAP.md'), openQuestions: plans.get(`${ms} ${j}`) }).ok && RULES.approval?.fromApprovedDocs) continue;
+      const key = j === PLATFORM ? `${PLATFORM} ${ms}`.trim() : j;
+      const e = awaiting.get(key) ?? { ready: 0, notReady: 0 };
+      e[problems.length ? 'notReady' : 'ready']++;
+      awaiting.set(key, e);
+    }
+    section('Journeys waiting for your approval', [...awaiting].sort().map(([j, e]) => {
+      const name = index.journeys.get(j)?.name;
+      const cmd = j.startsWith(PLATFORM) ? `approve-journey Platform --milestone ${j.split(' ')[1] ?? 'M?'}` : `approve-journey ${j}`;
+      return `- ${j}${name ? ` ${name}` : ''}: ${e.ready} ready${e.notReady ? `, ${e.notReady} not ready yet` : ''} → scripts/agent ${cmd}`;
+    }), true);
+    section('In progress', tasks.filter((i) => board.get(i, 'Status') === 'In Progress').map((i) => `- #${i.number} ${i.title}`), false);
+  }
+  let reviews = [];
+  try { reviews = openReviewFiles(); } catch { /* no git checkout */ }
+  section('Document reviews waiting to be applied (an editor agent applies them)', reviews.map((r) => `- ${r}`), false);
+  let stuck = [];
+  try { stuck = stuckPrs(); } catch { /* listed next time */ }
+  section('Stuck pull requests (a fixer agent picks these up)', stuck.map((x) => `- #${x.pr.number} ${x.pr.title}: ${x.detail}`), false);
+  section('Waiting for an agent review (no action needed)', prs
+    .filter((p) => !p.isDraft && low(p) && !labelsOf(p).includes(RULES.agentReviewLabel))
+    .map((p) => `- #${p.number} ${p.title} (${labelsOf(p).find((l) => l.startsWith('risk:'))})`), false);
+  const owner = sections.filter((x) => x.owner);
+  const render = (list) => list.map((x) => [`## ${x.title}`, ...x.lines, ''].join('\n')).join('\n');
+  let text = owner.length ? render(sections) : `Nothing needs you right now.\n\n${render(sections)}`;
+  if (!boardOk) text += `\n_Project fields weren't readable with this token, so approvals and work in progress are left out (${board.error.split('\n')[0]}). In the Needs me workflow, add an AGENT_DIGEST_TOKEN secret with the project scope._\n`;
+  const ownerHash = approvalHash(render(owner));
+  return { text: text.trim() + '\n', ownerHash, ownerCount: owner.reduce((n, x) => n + x.lines.length, 0) };
+}
+
+/**
+ * Keeps one "[Digest] Needs me" issue up to date: its body is the latest digest, and a comment
+ * (which notifies) is added only when what needs the owner has changed.
+ */
+function postDigest(d) {
+  const title = '[Digest] Needs me';
+  const mark = `<!-- agent:digest ${d.ownerHash} -->`;
+  let issue = listByTitle('[Digest]').find((i) => i.title === title);
+  const body = `What needs the owner, updated by \`scripts/agent digest --post\` (.github/workflows/needs-me.yml). Subscribe to this issue to be notified.\n\n${d.text}`;
+  if (!issue) {
+    const url = gh(['issue', 'create', '--title', title, '--body-file', tempFile('digest.md', body)]);
+    issue = getIssue(url.split('/').pop());
+  } else gh(['issue', 'edit', String(issue.number), '--body-file', tempFile('digest.md', body)]);
+  const comments = gh(['api', `repos/${repo().nwo}/issues/${issue.number}/comments`, '--paginate'], { json: true }) ?? [];
+  const lastMark = [...comments].reverse().map((c) => (c.body ?? '').match(/<!-- agent:digest (\S+) -->/)).find(Boolean);
+  if (lastMark && lastMark[1] === d.ownerHash) return console.log(`#${issue.number}: nothing new for the owner.`);
+  const mention = SETTINGS.notify ? `${SETTINGS.notify} ` : '';
+  comment(issue.number, `${mark}\n${mention}${d.ownerCount ? `${d.ownerCount} item(s) need you:` : 'Nothing needs you right now.'}\n\n${d.text}`);
+  console.log(`#${issue.number}: posted (${d.ownerCount} item(s) for the owner).`);
+}
+
+// ---------- doctor: the next setup step ----------
+function doctor() {
+  const checks = [];
+  const add = (ok, what, next) => checks.push({ ok, what, next });
+  const run = (cmd, args) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8' });
+  const ghAuth = run('gh', ['auth', 'status']);
+  add(ghAuth.status === 0, 'GitHub CLI installed and signed in', 'Install the GitHub CLI and run: gh auth login');
+  const readme = read('README.md');
+  const placeholders = (s) => (s.match(/(^|[^$])\{\{[^{}\n]*\}\}/g) ?? []).length;
+  add(!/^# \{\{/m.test(readme), 'Project setup applied (README title filled in)', 'Run node tools/review.mjs, fill in Project setup and save it, commit the review file, and let the editor agent (or any agent) apply it');
+  let r = null;
+  if (ghAuth.status === 0) { try { r = repo(); } catch { /* no remote */ } }
+  add(!!r, 'Repository on GitHub (origin)', 'Create the GitHub repository and push: gh repo create --source . --push --private');
+  const project = projectConfig();
+  const projectLine = /^- Project:\s*(none|\S+\s+#\d+)\s*$/mi.test(read('docs/GITHUB.md'));
+  add(projectLine, 'Project recorded in docs/GITHUB.md ("- Project: <owner> #<number>" or "none")', 'Write the Project line under Configuration in docs/GITHUB.md');
+  if (r) {
+    const labels = gh(['label', 'list', '--limit', '200', '--json', 'name'], { json: true, allowFail: true }) ?? [];
+    add(labels.some((l) => l.name === 'risk:high') && labels.some((l) => l.name === 'type:feature'), 'Labels created', `bash scripts/setup-github.sh --all --apps <apps> --approvals <0|1>${project ? ` --project ${project.number}` : ''} --dry-run, then without --dry-run`);
+    const ms = gh(['api', `repos/${r.nwo}/milestones?state=all&per_page=100`], { json: true, allowFail: true }) ?? [];
+    add(ms.some((m) => /^M0\b/.test(m.title)), 'Milestones created from ROADMAP.md', 'bash scripts/setup-github.sh --milestones');
+    const rulesets = gh(['api', `repos/${r.nwo}/rulesets`], { json: true, allowFail: true }) ?? [];
+    add(rulesets.some((x) => x.name === 'main-guard'), 'Branch ruleset (main-guard)', 'bash scripts/setup-github.sh --ruleset --approvals <0|1>');
+    const settings = gh(['repo', 'view', '--json', 'autoMergeAllowed,deleteBranchOnMerge'], { json: true, allowFail: true }) ?? {};
+    add(settings.autoMergeAllowed && settings.deleteBranchOnMerge, 'Repository allows auto-merge and deletes merged branches', 'bash scripts/setup-github.sh --repo-settings');
+    if (project) {
+      let wf = null;
+      try {
+        const q = `query($o:String!,$n:Int!){repositoryOwner(login:$o){... on ProjectV2Owner{projectV2(number:$n){workflows(first:20){nodes{name enabled}}}}}}`;
+        wf = graphql(q, { o: project.owner, n: project.number }).repositoryOwner.projectV2.workflows.nodes;
+      } catch { /* needs the project scope */ }
+      add(!!wf, 'Project readable (gh auth refresh -s project)', 'gh auth refresh -s project');
+      const on = (name) => wf?.some((w) => w.enabled && w.name.toLowerCase().includes(name));
+      if (wf) add(on('auto-add') && on('closed') && on('merged'), 'Project workflows on (Auto-add to project, Item closed, Pull request merged)', 'Project → Workflows: turn on Auto-add to project (is:pr is:open), Item added to project, Item closed and Pull request merged (docs/GITHUB.md, "Needs me" view)');
+    }
+  }
+  const docStatus = (p) => (read(p).match(/^Status:\s*([^|\n]+)/m)?.[1] ?? '').trim();
+  add(docStatus('docs/FEATURES.md') === 'Approved', 'docs/FEATURES.md approved', 'Review FEATURES.md in the doc reviewer (node tools/review.mjs) and approve it; an editor agent applies the review');
+  add(docStatus('docs/ROADMAP.md') === 'Approved', 'docs/ROADMAP.md approved', 'Review ROADMAP.md in the doc reviewer and approve it');
+  const apps = existsSync(join(ROOT, 'apps')) ? readdirSync(join(ROOT, 'apps'), { withFileTypes: true }).filter((d) => d.isDirectory()) : [];
+  add(apps.length > 0, 'Apps created in apps/ (M0)', 'Plan M0 (scripts/agent plan --file m0.json --dry-run) and let the workers build it');
+  add(existsSync(join(ROOT, '.github/workflows/ci.yml')), 'CI enabled (.github/workflows/ci.yml)', 'Rename .github/workflows/ci.yml.example to ci.yml and adjust its jobs to your apps (M0)');
+  add(existsSync(join(ROOT, '.github/dependabot.yml')), 'Dependabot enabled (.github/dependabot.yml)', 'Rename .github/dependabot.yml.example to dependabot.yml and keep your ecosystems (M0)');
+  if (r) add(requiredChecksOn(), `${(RULES.requiredChecks ?? []).join(' and ')} required on ${r.defaultBranch}`, 'Once CI and the risk gate have run on a pull request: bash scripts/setup-github.sh --required-check ci-ok,risk-gate');
+  const left = ['README.md', 'AGENTS.md', ...readdirSync(join(ROOT, 'docs')).filter((n) => n.endsWith('.md')).map((n) => `docs/${n}`)]
+    .reduce((n, p) => n + placeholders(read(p)), 0);
+  for (const c of checks) console.log(`${c.ok ? '✓' : '✗'} ${c.what}`);
+  console.log(`${left ? '·' : '✓'} ${left} placeholder(s) left in README, AGENTS.md and docs/ (bash scripts/check-placeholders.sh lists them)`);
+  const next = checks.find((c) => !c.ok);
+  console.log(next ? `\nNext: ${next.next}` : '\nSetup is complete. Run the agents: scripts/agent swarm --wait 120');
+  if (next) process.exitCode = 1;
 }
 
 // ---------- merging ----------
@@ -476,20 +774,71 @@ const commandsTable = {
     console.log(reviewBrief(r, myName()));
   },
 
+  'fix-next'() {
+    const r = takeFix();
+    if (!r) { console.log('No pull request is stuck.'); process.exitCode = 3; return; }
+    console.log(fixBrief(r, myName()));
+  },
+
+  fixed([pr], opts) {
+    if (!pr || !(opts.summary || opts.handover)) throw new Error('Usage: scripts/agent fixed <pr> --summary "<what changed>"  |  --handover "<what the owner must do>"');
+    const info = gh(['pr', 'view', String(pr), '--json', 'number,headRefName,headRefOid'], { json: true });
+    if (opts.handover) {
+      handToOwner(info, opts.handover);
+      releaseLock(fixLock(info));
+      return console.log(`PR #${pr} is handed to the owner (${HUMAN_LABEL}).`);
+    }
+    const branch = git(['branch', '--show-current'], { cwd: ROOT });
+    if (branch !== info.headRefName) throw new Error(`Run this in the PR's worktree (branch ${info.headRefName}), not on ${branch || 'a detached HEAD'}.`);
+    if (git(['status', '--porcelain'], { cwd: ROOT })) throw new Error('Commit your changes first.');
+    const head = git(['rev-parse', 'HEAD'], { cwd: ROOT });
+    if (head === info.headRefOid) throw new Error('No new commits, so nothing was fixed. Commit the fix, or use --handover "<reason>".');
+    git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: ROOT });
+    prComment(pr, `<!-- agent:fixed ${head.slice(0, 7)} by=${claimant()} -->\n**Fixed by ${claimant()}** in ${head.slice(0, 7)}:\n\n${opts.summary}`);
+    releaseLock(fixLock(info));
+    const n = issueOfBranch(branch);
+    if (n) new Board().set(getIssue(n), 'Status', 'In Review');
+    console.log(`Pushed ${head.slice(0, 7)} to ${branch}; the risk gate and reviewers take it from here.`);
+  },
+
+  'apply-next'() {
+    const r = takeApply();
+    if (!r) { console.log('No document review is waiting to be applied (or an editor already has them).'); process.exitCode = 3; return; }
+    console.log(applyBrief(r, myName()));
+  },
+
+  release([n]) {
+    humanOnly();
+    if (!n) throw new Error('Usage: scripts/agent release <issue>   (puts a claimed task back in Todo and deletes its branch)');
+    const issue = getIssue(n);
+    const branch = branchName(issue.number, issue.title);
+    const open = gh(['pr', 'list', '--head', branch, '--state', 'open', '--json', 'number'], { json: true });
+    if (open.length) throw new Error(`#${n} has an open PR (#${open[0].number}); close it first.`);
+    try { git(['push', '--quiet', 'origin', `:refs/heads/${branch}`], { cwd: ROOT }); } catch { /* no branch */ }
+    const path = worktreePath(ROOT, branch);
+    if (existsSync(path)) { try { git(['worktree', 'remove', '--force', path], { cwd: mainRoot(ROOT) }); git(['branch', '-D', branch], { cwd: mainRoot(ROOT) }); } catch { /* kept */ } }
+    new Board().set(issue, 'Status', 'Todo');
+    for (const a of issue.assignees) gh(['issue', 'edit', String(n), '--remove-assignee', a.login], { allowFail: true });
+    gh(['issue', 'edit', String(n), '--remove-label', HUMAN_LABEL], { allowFail: true });
+    comment(n, `Released by the owner: back in Todo; the branch \`${branch}\` was deleted.`);
+    console.log(`#${n} is back in Todo.`);
+  },
+
   pr(_, opts) {
     if (!opts.title || !opts['body-file']) throw new Error('Usage: scripts/agent pr --title "<type(scope): …>" --body-file <file> [--draft]');
     const branch = git(['branch', '--show-current'], { cwd: ROOT });
     const n = Number(branch.match(/^(\d+)-/)?.[1]);
-    if (!n) throw new Error(`Branch ${branch} isn't named <issue>-<title>; claim the issue with scripts/agent claim <issue>`);
+    const editor = branch === APPLY_BRANCH; // applying document reviews: no issue
+    if (!n && !editor) throw new Error(`Branch ${branch} isn't named <issue>-<title>; claim the issue with scripts/agent claim <issue>`);
     let body = readFileSync(opts['body-file'], 'utf8');
-    if (!new RegExp(`#${n}\\b`).test(body)) throw new Error(`The PR body must link the issue (#${n}), under "Related issue".`);
+    if (n && !new RegExp(`#${n}\\b`).test(body)) throw new Error(`The PR body must link the issue (#${n}), under "Related issue".`);
     // The author's name lets the risk gate require a different session for medium-risk reviews.
     if (!AUTHOR_MARK.test(body)) body = `${body.trimEnd()}\n\n<!-- agent:author ${claimant()} -->\n`;
     git(['push', '--quiet', '-u', 'origin', branch], { cwd: ROOT });
     const args = ['pr', 'create', '--title', opts.title, '--body-file', tempFile('pr.md', body), '--head', branch];
     if (opts.draft) args.push('--draft');
     console.log(gh(args));
-    if (!opts.draft) new Board().set(getIssue(n), 'Status', 'In Review');
+    if (!opts.draft && n) new Board().set(getIssue(n), 'Status', 'In Review');
     const risk = localRisk(opts.base);
     console.log(`Risk: ${risk.level}${risk.reasons.length ? ` (${risk.reasons.slice(0, 3).join('; ')})` : ''}`);
     console.log({
@@ -584,12 +933,14 @@ const commandsTable = {
     console.log(`Review posted on #${pr}; the risk gate runs again.`);
   },
 
-  loop(_, opts) { loopCommand(opts); },
+  loop(_, opts) { return loopCommand(opts); },
 
   swarm(_, opts) {
     const workers = Number(opts.workers ?? 2), reviewers = Number(opts.reviewers ?? 1);
+    const fixers = Number(opts.fixers ?? 1), editors = Number(opts.editors ?? 1);
     const pass = ['--wait', String(opts.wait ?? 120)];
     if (opts.cmd) pass.push('--cmd', opts.cmd);
+    if (opts.timeout) pass.push('--timeout', String(opts.timeout));
     if (opts.max) pass.push('--max', String(opts.max));
     const kids = [];
     const start = (role, name) => {
@@ -598,11 +949,13 @@ const commandsTable = {
     };
     for (let i = 1; i <= workers; i++) start('work', `worker-${i}`);
     for (let i = 1; i <= reviewers; i++) start('review', `reviewer-${i}`);
-    console.log(`Started ${workers} worker(s) and ${reviewers} reviewer(s). Ctrl+C stops them.`);
-    process.on('SIGINT', () => { for (const k of kids) k.kill(); process.exit(130); });
+    for (let i = 1; i <= fixers; i++) start('fix', `fixer-${i}`);
+    for (let i = 1; i <= editors; i++) start('apply', `editor-${i}`);
+    console.log(`Started ${workers} worker(s), ${reviewers} reviewer(s), ${fixers} fixer(s) and ${editors} editor(s). Ctrl+C stops them.`);
+    process.on('SIGINT', () => { for (const k of kids) killTree(k); process.exit(130); });
   },
 
-  cleanup() {
+  cleanup(_, opts) {
     const main = mainRoot(ROOT);
     let removed = 0;
     const prs = gh(['pr', 'list', '--state', 'all', '--limit', '200', '--json', 'number,state,headRefName,labels'], { json: true });
@@ -622,15 +975,32 @@ const commandsTable = {
     const locks = git(['ls-remote', '--heads', 'origin', 'agent-lock/*'], { cwd: main }).split('\n').filter(Boolean);
     for (const l of locks) {
       const ref = l.split('\t')[1];
-      const n = Number(ref.match(/review-(\d+)-/)?.[1]);
-      const pr = prs.find((p) => p.number === n);
-      if (!pr || pr.state !== 'OPEN' || labelsOf(pr).includes(RULES.agentReviewLabel)) {
+      const m = ref.match(/(review|fix)-(\d+)-/);
+      const pr = m && prs.find((p) => p.number === Number(m[2]));
+      // A review lock is done once the review is posted; a fix lock once the PR closes (or it goes stale, below).
+      if (!pr || pr.state !== 'OPEN' || (m[1] === 'review' && labelsOf(pr).includes(RULES.agentReviewLabel))) {
         git(['push', '--quiet', 'origin', `:${ref}`], { cwd: main });
         console.log(`released ${ref.replace('refs/heads/', '')}`);
       }
     }
     git(['worktree', 'prune'], { cwd: main });
     console.log(`${removed} worktree(s) removed.`);
+    // Stale work: sessions that died (a crash, a closed laptop) leave locks and claims behind.
+    const hours = Number(opts.stale) > 0 ? Number(opts.stale) : SETTINGS.staleClaimHours;
+    for (const l of remoteBranchAges({ cwd: main, prefix: 'agent-lock/' })) {
+      if (l.ageHours < hours) continue;
+      releaseLock(l.ref);
+      console.log(`released ${l.ref} (taken ${Math.round(l.ageHours)} h ago)`);
+    }
+    const board = new Board();
+    for (const issue of openTasks()) {
+      if (board.get(issue, 'Status') !== 'In Progress') continue;
+      const branch = branchName(issue.number, issue.title);
+      if (gh(['pr', 'list', '--head', branch, '--state', 'open', '--json', 'number'], { json: true }).length) continue;
+      const age = branchAgeHours({ cwd: main, branch });
+      if (age !== null && age < hours) continue;
+      commandsTable.block([issue.number], { reason: `No commits on \`${branch}\` for ${age === null ? 'a while (the branch is gone)' : `${Math.round(age)} hours`}: the session that claimed it seems to have stopped (agents.staleClaimHours is ${hours}). Continue it from the branch, or run \`scripts/agent release ${issue.number}\` in your terminal to put it back in Todo.` });
+    }
   },
 
   risk(_, opts) {
@@ -639,46 +1009,26 @@ const commandsTable = {
     for (const x of r.reasons) console.log(`- ${x}`);
   },
 
-  digest() {
-    const board = new Board();
-    const index = spec();
-    const tasks = openTasks();
-    const plans = planQuestions();
-    const out = [];
-    const section = (title, lines) => { if (lines.length) out.push(`## ${title}`, ...lines, ''); };
-    const prs = gh(['pr', 'list', '--state', 'open', '--json', 'number,title,isDraft,labels,url'], { json: true });
-    section('Pull requests waiting for your merge or human:merge-ok', prs
-      .filter((p) => !p.isDraft && !labelsOf(p).includes(RULES.humanOkLabel)
-        && !labelsOf(p).some((l) => l === RULES.riskLabels?.low || l === RULES.riskLabels?.medium))
-      .map((p) => `- #${p.number} ${p.title} (${labelsOf(p).find((l) => l.startsWith('risk:')) ?? 'risk not judged yet'})`));
-    section('Questions and blocked tasks (needs:human-input)', tasks
-      .filter((i) => i.labels.some((l) => l.name === 'needs:human-input'))
-      .map((i) => `- #${i.number} ${i.title} (${board.get(i, 'Status')})`));
-    section('Plans with open questions', [...plans].filter(([, q]) => q).map(([k]) => `- ${k}: answer on its [Plan] issue`));
-    const awaiting = new Map();
-    for (const i of tasks) {
-      if (board.get(i, 'Human Review') === 'Approved' && approvalHolds(i, board, { fix: false })) continue;
-      const problems = lint(i, board, index);
-      const j = board.get(i, 'Journey') || journeyOf(i.body ?? '', index);
-      const ms = milestoneKey(i.milestone?.title);
-      // Tasks the approved documents will approve don't need the owner.
-      if (!problems.length && docsApproval({ body: i.body ?? '', index, milestone: i.milestone?.title, docs: DOCS(), roadmap: read('docs/ROADMAP.md'), openQuestions: plans.get(`${ms} ${j}`) }).ok && RULES.approval?.fromApprovedDocs) continue;
-      const key = j === PLATFORM ? `${PLATFORM} ${ms}`.trim() : j;
-      const e = awaiting.get(key) ?? { ready: 0, notReady: 0 };
-      e[problems.length ? 'notReady' : 'ready']++;
-      awaiting.set(key, e);
+  async digest(_, opts) {
+    if (opts.watch) {
+      const every = Number(opts.watch) > 0 ? Number(opts.watch) : 300;
+      let last = '';
+      for (;;) {
+        const d = digestData();
+        if (d.ownerHash !== last) { console.log(`\n--- ${new Date().toLocaleString()} ---\n${d.text}`); last = d.ownerHash; }
+        await new Promise((r) => setTimeout(r, every * 1000));
+      }
     }
-    section('Journeys waiting for your approval', [...awaiting].sort().map(([j, e]) => {
-      const name = index.journeys.get(j)?.name;
-      const cmd = j.startsWith(PLATFORM) ? `approve-journey Platform --milestone ${j.split(' ')[1] ?? 'M?'}` : `approve-journey ${j}`;
-      return `- ${j}${name ? ` ${name}` : ''}: ${e.ready} ready${e.notReady ? `, ${e.notReady} not ready yet` : ''} → scripts/agent ${cmd}`;
-    }));
-    section('In progress', tasks.filter((i) => board.get(i, 'Status') === 'In Progress').map((i) => `- #${i.number} ${i.title}`));
-    section('Waiting for an agent review (no action needed)', prs
-      .filter((p) => !p.isDraft && labelsOf(p).some((l) => l === RULES.riskLabels?.low || l === RULES.riskLabels?.medium) && !labelsOf(p).includes(RULES.agentReviewLabel))
-      .map((p) => `- #${p.number} ${p.title} (${labelsOf(p).find((l) => l.startsWith('risk:'))})`));
-    console.log(out.length ? out.join('\n') : 'Nothing needs you right now.');
+    // The kit itself is a template repository: only projects made from it post a digest.
+    if (opts.post && gh(['repo', 'view', '--json', 'isTemplate'], { json: true, allowFail: true })?.isTemplate) {
+      return console.log('This is a template repository: no digest is posted here; projects made from it post their own.');
+    }
+    const d = digestData();
+    if (opts.post) return postDigest(d);
+    console.log(d.text);
   },
+
+  doctor() { doctor(); },
 };
 
 // ---------- plan ----------
@@ -860,39 +1210,91 @@ ${j === PLATFORM
 }
 
 // ---------- loops ----------
-function loopCommand(opts) {
-  const role = opts.role === 'review' ? 'review' : 'work';
-  const name = opts.name || process.env.AGENT_NAME || `${role === 'review' ? 'reviewer' : 'worker'}-${process.pid}`;
+// One agent session, with the prompt on stdin. Ends it (and everything it started) after
+// `minutes`, so a hung session can't hold a worker forever.
+let currentSession = null;
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    else process.kill(-child.pid, 'SIGTERM');
+  } catch { /* already gone */ }
+}
+function runSession(cmd, { cwd, input, env, minutes }) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, { cwd, shell: true, env, stdio: ['pipe', 'inherit', 'inherit'], detached: process.platform !== 'win32' });
+    currentSession = child;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; killTree(child); }, minutes * 60_000);
+    const done = (status) => { clearTimeout(timer); currentSession = null; resolve({ status, timedOut }); };
+    child.on('exit', (code) => done(code));
+    child.on('error', () => done(-1));
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+}
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { killTree(currentSession); process.exit(130); });
+
+const ROLES = {
+  work: { noun: 'worker', take: () => takeTask(), brief: workBrief, idle: 'build', what: (j) => `#${j.issue.number} ${j.issue.title}` },
+  review: { noun: 'reviewer', take: () => takeReview(), brief: reviewBrief, idle: 'review', what: (j) => `PR #${j.pr.number}` },
+  fix: { noun: 'fixer', take: () => takeFix(), brief: fixBrief, idle: 'fix', what: (j) => `PR #${j.pr.number} (${j.detail})` },
+  apply: { noun: 'editor', take: () => takeApply(), brief: applyBrief, idle: 'apply', what: (j) => `${j.files.length} document review(s)` },
+};
+
+async function loopCommand(opts) {
+  const role = ROLES[opts.role] ? opts.role : 'work';
+  const R = ROLES[role];
+  const name = opts.name || process.env.AGENT_NAME || `${R.noun}-${process.pid}`;
   process.env.AGENT_NAME = name;
   const cmd = opts.cmd || DEFAULT_CMD;
   const max = Number(opts.max ?? Infinity);
   const wait = Number(opts.wait ?? 0);
+  const minutes = Number(opts.timeout) > 0 ? Number(opts.timeout) : SETTINGS.sessionTimeoutMinutes;
   for (let done = 0; done < max;) {
     let job;
-    try { job = role === 'work' ? takeTask() : takeReview(); } catch (e) { console.error(`[${name}] ${e.message}`); job = null; }
+    try { job = R.take(); } catch (e) { console.error(`[${name}] ${e.message}`); job = null; }
     if (!job) {
-      if (!wait) { console.log(`[${name}] nothing to ${role === 'work' ? 'build' : 'review'}; stopping.`); return; }
-      sleep(wait);
+      if (!wait) { console.log(`[${name}] nothing to ${R.idle}; stopping.`); return; }
+      await new Promise((r) => setTimeout(r, wait * 1000));
       continue;
     }
-    const what = role === 'work' ? `#${job.issue.number} ${job.issue.title}` : `PR #${job.pr.number}`;
-    console.log(`[${name}] ${role === 'work' ? 'working on' : 'reviewing'} ${what} in ${job.path}`);
-    const prompt = role === 'work' ? workBrief(job, name) : reviewBrief(job, name);
-    // A fresh agent session per job, started in the job's worktree; the prompt goes on stdin.
-    const r = spawnSync(cmd, { cwd: job.path, shell: true, input: prompt, stdio: ['pipe', 'inherit', 'inherit'], env: { ...process.env, AGENT_NAME: name } });
+    console.log(`[${name}] ${R.noun}: ${R.what(job)} in ${job.path}`);
+    // A fresh agent session per job, started in the job's worktree.
+    const r = await runSession(cmd, { cwd: job.path, input: R.brief(job, name), env: { ...process.env, AGENT_NAME: name }, minutes });
+    const ended = r.timedOut ? `was stopped after ${minutes} minutes (agents.sessionTimeoutMinutes)` : `ended (exit code ${r.status})`;
     done++;
-    if (role === 'work') {
-      const pr = gh(['pr', 'list', '--head', job.branch, '--state', 'all', '--json', 'number'], { json: true });
-      const status = new Board().get(getIssue(job.issue.number), 'Status');
-      if (!pr.length && status === 'In Progress') {
-        commandsTable.block([job.issue.number], { reason: `The agent session (${name}) ended without a PR or a reason (exit code ${r.status}). The branch ${job.branch} has its work so far.` });
-      }
-    } else {
-      const labels = gh(['pr', 'view', String(job.pr.number), '--json', 'labels'], { json: true }).labels.map((l) => l.name);
-      if (!labels.includes(RULES.agentReviewLabel)) {
-        releaseLock(job.lock);
-        console.log(`[${name}] no review was posted on PR #${job.pr.number}; released it for another reviewer.`);
-      }
+    try { afterSession(role, job, name, ended); } catch (e) { console.error(`[${name}] ${e.message}`); }
+  }
+}
+
+// What happens when a session ends without finishing its job.
+function afterSession(role, job, name, ended) {
+  if (role === 'work') {
+    const pr = gh(['pr', 'list', '--head', job.branch, '--state', 'all', '--json', 'number'], { json: true });
+    const status = new Board().get(getIssue(job.issue.number), 'Status');
+    if (!pr.length && status === 'In Progress') {
+      commandsTable.block([job.issue.number], { reason: `The agent session (${name}) ${ended} without a PR or a reason. The branch ${job.branch} has its work so far.` });
+    }
+  } else if (role === 'review') {
+    const labels = gh(['pr', 'view', String(job.pr.number), '--json', 'labels'], { json: true }).labels.map((l) => l.name);
+    if (!labels.includes(RULES.agentReviewLabel)) {
+      releaseLock(job.lock);
+      console.log(`[${name}] no review was posted on PR #${job.pr.number} (the session ${ended}); released it for another reviewer.`);
+    }
+  } else if (role === 'fix') {
+    const now = gh(['pr', 'view', String(job.pr.number), '--json', 'headRefOid,labels'], { json: true });
+    if (now.headRefOid === job.pr.headRefOid && !now.labels.some((l) => l.name === HUMAN_LABEL)) {
+      // Counts as a round, so a PR that can't be fixed reaches the owner after agents.maxFixRounds.
+      prComment(job.pr.number, `<!-- agent:fixed none by=${name} -->\nA fix session (${name}) ${ended} without pushing a fix (${job.detail}).`);
+      releaseLock(job.lock);
+      console.log(`[${name}] no fix pushed on PR #${job.pr.number}; recorded the attempt and released it.`);
+    }
+  } else if (role === 'apply') {
+    const pr = gh(['pr', 'list', '--head', APPLY_BRANCH, '--state', 'open', '--json', 'number'], { json: true });
+    if (!pr.length) {
+      const freed = releaseBranch({ cwd: ROOT, branch: APPLY_BRANCH, sha: job.sha });
+      console.log(`[${name}] the editor session ${ended} without a PR; ${freed ? 'released the branch' : `${APPLY_BRANCH} has commits: finish or delete it`}.`);
     }
   }
 }
@@ -966,7 +1368,8 @@ if (!run) {
 }
 const { pos, opts } = parse(rest);
 try {
-  run(pos, opts);
+  const out = run(pos, opts);
+  if (out && typeof out.then === 'function') out.catch((e) => { console.error(e.message); process.exit(1); });
 } catch (e) {
   console.error(e.message);
   process.exit(1);

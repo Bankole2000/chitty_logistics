@@ -91,3 +91,6 @@ target/
 
 # Task and review worktrees made by scripts/agent (docs/GITHUB.md, Agent workflow)
 .worktrees/
+
+# Document bundle for tools/doc-reviewer.html (node tools/build-bundle.mjs)
+tools/docs-bundle.js
