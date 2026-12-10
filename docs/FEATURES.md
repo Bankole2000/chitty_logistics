@@ -15,7 +15,7 @@ This file is the list of everything the product lets someone do. It is drafted f
 5. **Effective priority** is the lower of the feature's priority and its surface's priority (a Must feature on a Should surface is a Should there).
 6. **IDs are stable:** never renumber or reuse them. Mark removed items `out-of-scope` instead of deleting them.
 7. **Only humans approve.** Agents add new ideas as `proposed` and never change a status.
-8. **Adding features:** open this file in `tools/doc-reviewer.html` and use "+ Add". "Build from lists" picks the user, action, resource, surfaces and journey from dropdowns ("+ New" adds a list item on the spot); "Describe in words" takes a sentence that an agent turns into a row.
+8. **Adding features:** open this file in `tools/doc-reviewer.html`, choose Review and use "+ Add item". "Build from lists" picks the user, action, resource, surfaces and journey from dropdowns ("+ New" adds a list item on the spot); "Describe in words" takes a sentence that an agent turns into a row.
 9. **Generated columns:** the Requirements column (from the PRD), the journeys' Milestone column (from ROADMAP.md) and the coverage matrix are written by `node scripts/check-features.mjs --write`. Don't edit them by hand; CI fails when they are out of date.
 
 ## Users

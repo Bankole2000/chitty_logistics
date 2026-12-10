@@ -31,5 +31,6 @@
 # Agent workflow and its guard rails: changes here change what agents may do
 /.claude/ @bankole2000
 /scripts/ @bankole2000
+/tools/ @bankole2000
 /.github/risk-rules.json @bankole2000
 /.github/workflows/risk-gate.yml @bankole2000

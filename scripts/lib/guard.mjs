@@ -12,6 +12,7 @@ const COMMAND_RULES = [
   [/\bgh\s+(issue|pr)\s+(create|edit)\b.*(--add-label|--label|-l)[\s=]+["']?[^"'\s]*\bhuman:/, 'human:* labels are added only by a human'],
   [/\bgh\s+api\b.*\/labels\b.*\bhuman:/, 'human:* labels are added only by a human'],
   [/\bscripts[\\/]agent(\.mjs)?["']?\s+approve-(journey|milestone)\b/, 'approving journeys and milestones is a human action'],
+  [/\bscripts[\\/]agent(\.mjs)?["']?\s+release\b/, 'releasing a claimed task (deleting its branch) is a human action'],
   [/\bgit\s+push\b.*(\s|:|\/)(main|master)(\s|$)/, 'never push to the default branch; open a pull request'],
   [/\bgit\s+push\b.*\s(--force(-with-lease)?(=\S*)?|-f|--mirror|--delete|-d)(\s|$)/, 'never force-push or delete remote branches'],
   [/\bgit\s+push\b.*\s\+\S/, 'never force-push'],

@@ -7,6 +7,7 @@
       ".claude/**",
       ".codex/**",
       "scripts/**",
+      "tools/**",
       "AGENTS.md",
       "**/AGENTS.md",
       "CLAUDE.md",
@@ -46,6 +47,13 @@
   "humanOkLabel": "human:merge-ok",
   "agentReviewLabel": "agent:reviewed",
   "riskLabels": { "high": "risk:high", "medium": "risk:medium", "low": "risk:low" },
+  "agents": {
+    "$comment": "Settings for scripts/agent loops (docs/GITHUB.md, Running agents). sessionTimeoutMinutes: an agent session running longer is stopped and its job handed back. staleClaimHours: scripts/agent cleanup releases locks and blocks claimed tasks with no commits for this long. maxFixRounds: fix rounds on one PR before it goes to the owner. notify: an @username or @org/team mentioned when the digest issue has something new (empty: subscribe to the issue instead).",
+    "sessionTimeoutMinutes": 60,
+    "staleClaimHours": 24,
+    "maxFixRounds": 3,
+    "notify": ""
+  },
   "approval": {
     "$comment": "Approved documents approve scope: while every file in documents has Status Approved, scripts/agent approves a task that uses only approved features of one journey, in the milestone ROADMAP.md gives that journey, passes the definition-of-ready check and whose journey plan has no open questions. Platform work and anything else still needs scripts/agent approve-journey.",
     "fromApprovedDocs": true,
