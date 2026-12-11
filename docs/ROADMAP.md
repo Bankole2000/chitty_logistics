@@ -1,7 +1,8 @@
 # Development Roadmap
 
-Status: Draft | Owner: @bankole2000 | Version: 0.4 | Last updated: 2026-11-26
+Status: Draft | Owner: @bankole2000 | Version: 0.5 | Last updated: 2026-12-11
 References: FEATURES.md, PRD.md, DESIGN.md, TECHNICAL.md, TESTING.md
+<!-- review:focus "Depends on Starpath" -->
 
 ## Milestones
 This table is the source of truth for milestone names; GitHub milestones must match exactly. `scripts/setup-github.sh` reads them from here.
@@ -19,6 +20,8 @@ Managing milestones: a milestone is the set of journeys in its Journeys column. 
 | M4 - Hardening and launch | Reliable, deployed product | — | Acceptance and security checks pass; release checklist approved |
 | M5 - Safety features | Customers and drivers share trips, raise SOS alerts that operations handles, and trips start only with the customer's PIN | J-12 | Features of these journeys pass their acceptance tests on their surfaces |
 | M6 - Post-launch (stretch) | Automated driver verification and trip monitoring; dispatch and delivery; AI assistants through the MCP server | J-13, J-14, J-15, J-16 | Defined per release |
+
+**Depends on Starpath** (TECHNICAL.md, Geospatial services). Maps, routing, geocoding and tracking come from Starpath, so some milestones need Starpath's to be deployed where Chitty runs: M2 needs Starpath M3 (routing), M4 (maps), M5 (places) and M6 (tracking); M3's operations live map needs M4 and M6; trip monitoring in M6 needs Starpath M9. Until then, work is built and tested against the development stand-in, and the release checklist of the launch milestone (M4) includes a Starpath deployment with Nigeria coverage. Timing is an open decision (PRD).
 
 ### M0 checklist
 Every project with a client and a server needs these in M0; drop the ones that don't apply.

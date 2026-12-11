@@ -1,8 +1,8 @@
 # Product Requirements Document
 
-Status: Draft | Owner: @bankole2000 | Version: 0.6 | Last updated: 2026-11-28
+Status: Draft | Owner: @bankole2000 | Version: 0.7 | Last updated: 2026-12-11
 References: FEATURES.md (users U-, resources R-, surfaces S-, journeys J-, features FT-)
-<!-- review:focus FR-019, "Staff roles", "SMS provider for driver codes" -->
+<!-- review:focus FR-019, "Staff roles", "SMS provider for driver codes", "Maps, routing, geocoding and live tracking", "Data protection under the Nigeria Data Protection Act 2023" -->
 
 FEATURES.md feeds this document. When features are approved or changed there, the requirements below are updated to match, and each requirement lists the features it covers.
 
@@ -120,7 +120,8 @@ Resources (R-) in FEATURES.md are the main glossary terms; define them here once
 - Payment providers: Paystack and OPay are chosen; still open is which provider handles which method (card, transfer, wallet top-ups) and which sends driver payouts. Owner: @bankole2000. Needed before M2 is planned (J-02, J-11).
 - Email provider for staff invitations (and later other email): not chosen. Until it is, invitations are delivered only in development (logged); other environments refuse to invite staff (TASK-006, `InvitationSender` in apps/api). Owner: @bankole2000. Needed before staff are invited in staging or production (J-10).
 - SMS provider for driver codes (and later customer codes, FR-001, and ride notifications, FR-006): not chosen. Until it is, driver sign-in codes are delivered only in development (logged); other environments refuse to send them (TASK-010, `SmsSender` in apps/api). Owner: @bankole2000. Needed before drivers sign in on staging or production (J-04).
-- Data protection under the Nigeria Data Protection Act 2023: retention periods and consent for personal data, location history and NIN (`review:privacy`). Owner: {{owner}}. Needed by {{date}}.
+- Maps, routing, geocoding and live tracking: Starpath, the owner's shared self-hosted geospatial platform (@bankole2000, 2026-12-11; TECHNICAL.md, Geospatial services, ADR-004). Still open is timing: Starpath is in its M1, and Chitty's M2 needs its routing, maps, places and tracking milestones (M3 to M6). Drafted: build M2 against the development stand-in and launch once they are deployed; the alternative is a temporary commercial provider. Owner: @bankole2000. Needed before M2 is planned (J-01, J-02, J-05).
+- Data protection under the Nigeria Data Protection Act 2023: retention periods and consent for personal data, location history (held partly in Starpath, which must apply the same retention and deletion) and NIN (`review:privacy`). Owner: {{owner}}. Needed by {{date}}.
 
 ## Approval
 {{Human approver, date, approved revision}}

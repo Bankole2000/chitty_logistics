@@ -1,8 +1,8 @@
 # Technical Specification
 
-Status: Draft | Owner: @bankole2000 | Version: 0.8 | Last updated: 2026-11-28
-References: FEATURES.md, PRD.md, DESIGN.md
-<!-- review:focus ADR-001, "admin-app", "customer-mobile-app", "src/auth (staff authorization)", "geoBoundaries", "src/boundaries" -->
+Status: Draft | Owner: @bankole2000 | Version: 0.9 | Last updated: 2026-12-11
+References: FEATURES.md, PRD.md, DESIGN.md, Starpath (`starpath.md` in the Starpath repository)
+<!-- review:focus ADR-001, ADR-004, "admin-app", "customer-mobile-app", "src/auth (staff authorization)", "geoBoundaries", "src/boundaries", "Geospatial services (Starpath)", "packages/geo" -->
 
 ## Architecture overview
 {{How the apps fit together: which clients call which services, data stores, external services. A component diagram helps.}}
@@ -23,6 +23,7 @@ One row per deployable app in `apps/`, per shared package in `packages/`, and fo
 | api-contract | packages/api-contract | Shared package | OpenAPI 3.1 spec generated from the api with utoipa, committed as openapi.json; typed clients are generated from it into packages/api-client-ts and packages/api-client-dart | Not deployed | @bankole2000 | — |
 | api-client-ts | packages/api-client-ts | Shared package | TypeScript types generated with openapi-typescript and an openapi-fetch wrapper, in a pnpm workspace; used by the Vue apps | Not deployed | @bankole2000 | — |
 | api-client-dart | packages/api-client-dart | Shared package | Dart client generated from openapi.json without a JVM, in a pub workspace; used by the Flutter apps | Not deployed | @bankole2000 | — |
+| geo | packages/geo (created with the first M2 task that needs it) | Shared package | Rust crate in the Cargo workspace: the `GeoProvider` interface, its Starpath implementation (types generated from Starpath's published OpenAPI, pinned version) and the development stand-in (ADR-004); used by api and worker | Not deployed | @bankole2000 | FR-003–FR-005, FR-011, FR-016, FR-024, FR-030, FR-031, FR-034 |
 
 ## Local development
 Defaults that avoid the usual clashes on a developer machine; change them only with a reason.
@@ -30,6 +31,7 @@ Defaults that avoid the usual clashes on a developer machine; change them only w
 - **Host:** use `127.0.0.1`, not `localhost`, in URLs and bind addresses. `localhost` can resolve to IPv6 first, which adds a delay to every database connection on some systems and makes some dev servers listen on IPv6 only.
 - **Databases and other services** run in `docker-compose.yml` (committed) with trust authentication on `127.0.0.1` for local use and CI only, so no password sits in the repository. Each developer's extra services (caches, queues, other databases) go in a gitignored `docker-compose.override.yml`, which Compose loads automatically; commented-out services there cost nothing until needed. Turn off automatic restarts for local containers.
 - **CORS:** each server reads the allowed client origins from configuration (e.g. `API_CORS_ORIGINS`), with defaults for every local client: the web dev server and the desktop and mobile shells.
+- **Maps and location:** locally and in CI the api uses the geo stand-in (`GEO_PROVIDER=stand-in`), so no Starpath is needed. To run against a real one, set `GEO_PROVIDER=starpath`, `STARPATH_URL` and `STARPATH_API_KEY` (Geospatial services, below). A local Starpath uses its own port block, 19400 to 19499 (gateway 19480, tracking 19482), so it runs beside this project without clashes.
 
 ## Repository and workspace
 - Monorepo tooling: see ADR-001. A Cargo workspace at the repository root holds the Rust apps (api, later worker); a pnpm workspace holds the Vue apps and TypeScript packages, and a Dart pub workspace holds the Flutter apps and Dart packages (ADR-001).
@@ -94,6 +96,7 @@ Every server app has a contract package. List every consumer, including other se
 | api | packages/api-contract | driver-web, driver-mobile-app | Driver sessions (phone and one-time code) | Installed-client window (below) |
 | api | packages/api-contract | admin-web, admin-app | Staff sessions (email, password and second factor), checked per role | Installed-client window (below), for admin-app |
 | api | packages/api-contract | mcp (server-to-server; planned for M6, added to the project setup when built) | Service credentials, acting for the person who granted the assistant connection; never that person's own session token | Rolling-deploy window |
+| Starpath gateway and tracking (external, provider) | Starpath's `packages/contracts` (`openapi/gateway.v1.yaml`, `openapi/tracking.v1.yaml`, `asyncapi/tracking.v1.yaml`), pinned in packages/geo | api, worker (through packages/geo); driver-mobile-app sends positions to Starpath tracking only, with a session-scoped device token | Chitty's Starpath application credential (api and worker only); device tokens issued per driver session | Starpath's rules: additive within `/v1`, `COMPAT_WINDOW_MONTHS` (default 12) for installed clients |
 
 The worker has no api of its own: it reads and writes the same data store as the api and takes jobs from a queue, so it deploys together with the api and follows the rolling-deploy rule below for shared data and job formats.
 
@@ -104,6 +107,35 @@ The worker has no api of its own: it reads and writes the same data store as the
 - Server-to-server: services deploy independently, so for the duration of a rollout both the old and new version of each service are live. Every change must work with the previous version of each consumer and provider.
 - Breaking a field or endpoint: add the replacement → release consumers that use it → wait out the compatibility window → remove the old one. Record each step in an ADR.
 - Forced upgrade: {{how an installed client learns its version is unsupported, e.g. a minimum-version endpoint checked at startup}}.
+
+## Geospatial services (Starpath)
+Routing, maps, geocoding and live tracking come from Starpath, the shared self-hosted geospatial platform (ADR-004), not from a commercial maps provider or engines of Chitty's own. Service areas stay in Chitty's own PostGIS (`src/boundaries`, `src/service_areas`): they are Chitty's business rules, not shared geography.
+
+| Chitty needs | Requirements | Starpath capability | Starpath milestone |
+|---|---|---|---|
+| Road distance, duration and route geometry for fare estimates and trip records | FR-003, FR-011, FR-017 | `POST /v1/routes` (car profile) | M3 |
+| The nearest eligible driver by road time | FR-004 | `GET /v1/tracking/nearby` for candidates, `POST /v1/matrix` to rank them | M6, M3 |
+| Searching for pickup and drop-off places; the address of a map pin | FR-003, FR-004, FR-012, FR-013 | `GET /v1/geocode`, `/v1/reverse-geocode`, `/v1/places` | M5 |
+| Maps in the customer, driver and staff apps (driver on the way, routes, the operations live map) | FR-005, FR-011, FR-024, FR-030, FR-031 | Vector tiles and styles, rendered with MapLibre | M4 |
+| Driver positions, live tracking and position history | FR-005, FR-016, FR-024, FR-030, FR-031 | Tracking sessions, position ingest, WebSocket stream, history | M6 |
+| Alerts when a ride leaves its route or stops too long | FR-034 | Map matching and geofences | M9 |
+
+How Chitty uses it:
+- **Only api and worker call Starpath,** through `packages/geo`: a `GeoProvider` interface with a Starpath implementation and a development stand-in. Clients never hold a Starpath credential: they ask Chitty's api, which applies Chitty's own permissions first.
+- **Credentials and isolation:** each environment has its own Starpath application (e.g. `chitty-staging`, `chitty-production`) whose credential, `STARPATH_API_KEY`, is a secret of api and worker only, with just the scopes Chitty uses. Starpath derives the application from the credential, so Chitty's drivers, positions and private places are never visible to other applications on the same deployment.
+- **Driver positions:** when an approved driver goes online, api opens a Starpath tracking session for them and gives driver-mobile-app a session-scoped device token. The app sends its position straight to Starpath tracking every `LOCATION_INTERVAL_SECONDS` (default 10) and buffers it while offline. Going offline, suspension and sign-out close the session, so only approved, online drivers are tracked (FR-016).
+- **Following a ride:** the customer, operations and a trusted contact's share link (FR-030) subscribe to Chitty's api over a WebSocket. api checks Chitty's permissions (the customer's own ride, an operations role, a link that is still valid) and relays the driver's position from Starpath's stream. Nobody but api and the driver's app connects to Starpath.
+- **Fares:** an estimate uses Starpath's road distance and duration for the car profile. A booking stores the distance, duration, route geometry and Starpath dataset version it was priced on, so a later map update never changes a booked price (BR-003).
+- **Matching:** candidates are the online drivers within `MATCH_RADIUS_METERS` (default 5000) of the pickup, from Starpath. Chitty keeps those that are eligible (approved, right vehicle class, not on a ride) and ranks up to `MATCH_CANDIDATES` (default 10) by road time to the pickup with one matrix call. "Nearest" means the shortest road time, not the shortest straight line.
+- **Saved places stay in Chitty:** pickup and drop-off addresses are Chitty's personal data, stored in its own database; Starpath only answers searches and reverse lookups. Nothing personal is registered with Starpath as a place.
+- **Maps in the clients:** MapLibre (`maplibre-gl` in the Vue apps, `maplibre_gl` in the Flutter apps) with styles from Starpath. Every map shows "© OpenStreetMap contributors" with Starpath's attribution, as OpenStreetMap's licence requires. How clients load tiles without a credential is open (below).
+- **Failures:** each call has a timeout (`STARPATH_TIMEOUT_MS`, default 3000) and only idempotent reads are retried. While Starpath is unavailable, new estimates and bookings are refused with 503 `maps_unavailable`; rides in progress continue, and the driver app keeps buffering positions.
+- **Development stand-in:** `GEO_PROVIDER=stand-in` (the default locally and in CI) gives deterministic answers: straight-line distance × `STANDIN_ROUTE_FACTOR` (default 1.3) at `STANDIN_SPEED_KMH` (default 30), a small fixture list of places for search, and in-process tracking. Release builds refuse the stand-in, as they refuse the development SMS and email senders. Tests never call a real Starpath.
+- **Coverage:** the Starpath deployment Chitty uses must hold a dataset covering every served state and every inter-state route (Nigeria).
+
+Open:
+- **When Starpath is ready.** Starpath is in its M1; Chitty's M2 needs Starpath's M3 to M6, Chitty's M3 operations map needs its M4 and M6, and trip monitoring (FR-034, Chitty M6) needs its M9. Drafted: build Chitty's M2 against the stand-in and launch only once those Starpath milestones are deployed where Chitty runs. The alternative is a temporary commercial provider behind `GeoProvider`. Owner: @bankole2000. Needed before M2 is planned.
+- **Map tiles in the clients.** Starpath serves tiles to authenticated applications, and Chitty's clients can't hold a credential. Either Starpath issues short-lived, read-only client tokens per application (Starpath FT-097, proposed for its M4), or Chitty's api proxies tiles with caching. Owner: @bankole2000. Needed before M2's maps are built.
 
 ## Infrastructure
 - Tool and layout: see ADR-002 and `infra/AGENTS.md`. {{e.g. modules/ plus environments/<env>/}}
@@ -117,6 +149,8 @@ The worker has no api of its own: it reads and writes the same data store as the
 | Paystack | api, worker | Card and bank transfer payments, wallet top-ups, refunds; possibly driver payouts | {{Free / paid tier}} | {{Estimate}} | Which provider handles which method and payouts is an open decision (PRD) |
 | OPay | api, worker | Card and bank transfer payments, wallet top-ups; possibly driver payouts | {{Free / paid tier}} | {{Estimate}} | As for Paystack; keep both behind one payment interface so either can be switched off |
 | geoBoundaries (www.geoboundaries.org) | api (`api import-boundaries`); every client that shows boundaries | Official state (ADM1) and LGA (ADM2) boundaries of Nigeria, imported once into `admin_areas` for service areas (FT-068) | Open data, gbOpen release pinned in `src/boundaries.rs` (URLs and SHA-256 checksums) | Free | Licence CC BY 4.0: clients that show boundaries credit "Administrative boundaries © geoBoundaries (www.geoboundaries.org), CC BY 4.0" (`boundaries::ATTRIBUTION`). Downloaded only by the import command, never at runtime, in tests or CI. LGAs have no ISO code, so their codes are the release's shape ids; moving to another release means checking cities keep their LGAs |
+| Starpath (internal, self-hosted) | api, worker (packages/geo); driver-mobile-app (position ingest); every client that shows a map | Routing, matrices, geocoding, map tiles and styles, live tracking (Geospatial services, ADR-004) | Internal: a Chitty application on a shared Starpath deployment | No per-request fee; Chitty's share of running the Starpath host | Limits are Starpath's per-application rate limits and request bounds. The `GeoProvider` interface is the exit path |
+| OpenStreetMap data (through Starpath) | every client that shows a map | The map, roads and places behind routing and geocoding | Open data | Free | ODbL: every map shows "© OpenStreetMap contributors" |
 
 ## Error handling
 {{How errors are classified, surfaced to users (messages, codes) and to developers; retry and fallback rules; offline behavior for mobile and desktop; what must never be shown to users}}
@@ -128,6 +162,7 @@ The worker has no api of its own: it reads and writes the same data store as the
 - Client apps (web, mobile, desktop) are public: their code and configuration ship to users. They hold no secrets; anything they can access, an attacker can too. All authorization is enforced server-side.
 - Internal apps (e.g. admin, ops) are still public on the internet unless the network says otherwise; they rely on server-side authorization like any other client.
 - Server-to-server calls use service credentials scoped to what the caller needs, never a forwarded user token.
+- **Location data:** drivers' live positions and position history are held by Starpath, in Chitty's application scope; Chitty keeps each ride's route and pickup and drop-off points. Retention and deletion of location history (PRD, data protection) must be applied in both, through Starpath's retention settings and deletion APIs for its part. Positions are never logged in full; logs carry ride and driver ids, not coordinates.
 - {{Identity, permissions, input validation, secrets storage, sensitive data, threat mitigations, retention}}
 
 ## Technical decisions
@@ -136,6 +171,7 @@ The worker has no api of its own: it reads and writes the same data store as the
 | ADR-001 | Stack and workspace: Rust in a Cargo workspace (apps/api, apps/worker); axum on tokio; sqlx (compile-checked SQL, migrations) on Postgres 17 with PostGIS; OpenAPI generated with utoipa into packages/api-contract | SeaORM: less SQL but weaker PostGIS support. Separate services per client: rejected, one api serves every client by role. Clients (@bankole2000, 2026-11-28): Vue 3 with Vite and TypeScript for the web apps; Flutter for the mobile apps and the admin app (mobile and desktop); typed clients generated from openapi.json (packages/api-client-ts, packages/api-client-dart). Alternatives considered: TypeScript everywhere (React, Expo, Tauri), which shares more code across clients; Rust clients (Leptos, Dioxus), whose mobile support is immature. Flutter was chosen for performance on low-end Android phones and one codebase for the admin app's mobile and desktop builds | Accepted (@bankole2000, 2026-11-26; clients 2026-11-28) |
 | ADR-002 | Infrastructure-as-code tool: {{tool, or "none: managed hosting configured by hand"}} | {{Alternatives and tradeoffs; state storage}} | Proposed |
 | ADR-003 | Sessions: opaque random tokens; only their hash is stored in Postgres, with expiry and last use. Authorization checks permissions; roles are data that map to permissions, so changing what a role may do needs no code change | JWT access and refresh tokens: no lookup per request, but sign-out, archiving staff (FT-064) and revoking assistants only take effect when the token expires | Accepted (@bankole2000, 2026-11-26) |
+| ADR-004 | Geospatial services: routing, maps, geocoding and live tracking come from Starpath, through its gateway and tracking APIs, behind a `GeoProvider` interface (`packages/geo`) with a development stand-in. Only api and worker hold Starpath credentials; driver-mobile-app sends positions with session-scoped device tokens. Service areas stay in Chitty's PostGIS (Geospatial services) | Shared, self-hosted infrastructure with no per-request fees, isolated per application, used by the owner's other location products. Alternatives: Google Maps Platform or Mapbox (fast to start, but per-request costs and lock-in), or running Valhalla, tiles and a geocoder inside Chitty (duplicates Starpath). Costs: Chitty depends on Starpath's milestones and on a Starpath deployment in every environment | Accepted (@bankole2000, 2026-12-11); the integration details are drafted for review |
 
 ## Open decisions and approval
 {{Human approver, revision, unresolved risks}}
