@@ -1,8 +1,8 @@
 # Product Requirements Document
 
-Status: Draft | Owner: @bankole2000 | Version: 0.6 | Last updated: 2026-11-28
+Status: Draft | Owner: @bankole2000 | Version: 0.7 | Last updated: 2026-12-11
 References: FEATURES.md (users U-, resources R-, surfaces S-, journeys J-, features FT-)
-<!-- review:focus FR-019, "Staff roles", "SMS provider for driver codes" -->
+<!-- review:focus FR-019, "Staff roles", "SMS provider for driver codes", "Maps, routing, address search and live location" -->
 
 FEATURES.md feeds this document. When features are approved or changed there, the requirements below are updated to match, and each requirement lists the features it covers.
 
@@ -117,6 +117,7 @@ Resources (R-) in FEATURES.md are the main glossary terms; define them here once
 ## Open decisions
 - Drivers' return trips on inter-state rides: whether and how Chitty reimburses them, and whether drivers may set their own seat price on shared departures (drafted as fixed by the route's fare rule). Owner: management. Needed before M3 is planned (J-03, J-06).
 - Cash and commission: how Chitty collects its commission on cash trips when a driver's cash exceeds what Chitty owes them. Owner: management. Needed before M2 is planned (J-11).
+- Maps, routing, address search and live location: not chosen. Fare rules price a ride by distance and time (`per_km`, `per_minute`; TASK-008), so ride estimates need a routing engine; booking needs a map and address search; live tracking (FR-005) needs a way to send drivers' positions to customers. A proposal is in TECHNICAL.md, ADR-004. Address search is the most open part: OpenStreetMap-based search (Nominatim or Pelias) is free but its address and place data in Nigerian cities is patchy; Google Places is usually better there but is paid per request and its terms may require showing results on a Google map. Owner: @bankole2000. Needed before M2 is planned (J-01, J-02, J-05).
 - Payment providers: Paystack and OPay are chosen; still open is which provider handles which method (card, transfer, wallet top-ups) and which sends driver payouts. Owner: @bankole2000. Needed before M2 is planned (J-02, J-11).
 - Email provider for staff invitations (and later other email): not chosen. Until it is, invitations are delivered only in development (logged); other environments refuse to invite staff (TASK-006, `InvitationSender` in apps/api). Owner: @bankole2000. Needed before staff are invited in staging or production (J-10).
 - SMS provider for driver codes (and later customer codes, FR-001, and ride notifications, FR-006): not chosen. Until it is, driver sign-in codes are delivered only in development (logged); other environments refuse to send them (TASK-010, `SmsSender` in apps/api). Owner: @bankole2000. Needed before drivers sign in on staging or production (J-04).
