@@ -11,15 +11,14 @@ updates:
     schedule:
       interval: weekly
 
-  # JavaScript/TypeScript workspace with a single root lockfile (web clients, and
-  # React Native or Electron/Tauri front ends if chosen)
-  # - package-ecosystem: npm
-  #   directory: /
-  #   schedule:
-  #     interval: weekly
-  #   groups:
-  #     minor-and-patch:
-  #       update-types: [minor, patch]
+  # pnpm workspace with a single root lockfile (Vue apps, packages/api-client-ts)
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
 
   # Rust servers (api, worker) in one Cargo workspace at the repo root
   - package-ecosystem: cargo

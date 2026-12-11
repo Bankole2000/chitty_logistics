@@ -1,0 +1,6 @@
+# pnpm workspace for the Vue apps and TypeScript packages (docs/TECHNICAL.md, ADR-001).
+# The Vue apps (admin-web, driver-web, later customer-web) join through apps/*-web as
+# they are created.
+packages:
+  - packages/api-client-ts
+  - apps/*-web
