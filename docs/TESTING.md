@@ -1,6 +1,7 @@
 # Testing and Acceptance
 
-Status: Draft | Owner: @bankole2000 | Version: 0.3 | Last updated: 2026-11-26
+Status: Draft | Owner: @bankole2000 | Version: 0.4 | Last updated: 2026-12-11
+<!-- review:focus "Starpath:" -->
 References: FEATURES.md, PRD.md, TECHNICAL.md
 
 ## Strategy
@@ -18,6 +19,8 @@ Test layers per app:
 | worker | Job logic: offer timeouts, scheduled-ride assignment, reminders, payout runs | Jobs against a real test database and queue | — | {{tools}} |
 
 Contract tests: one per provider–consumer pair in the API contracts table (TECHNICAL.md), including server-to-server pairs. {{How each pair is checked against its contract package, e.g. schema validation of responses in provider tests and generated client types in consumers}}. Providers with installed-client consumers (mobile, desktop) also test against the oldest supported contract version.
+
+Starpath: tests run against the geo stand-in and never call a real Starpath. The Starpath implementation in `packages/geo` is checked against Starpath's pinned contract (generated types; recorded responses in its tests). Staging acceptance runs against a real Starpath deployment.
 
 Test data: isolated per environment; synthetic only.
 
