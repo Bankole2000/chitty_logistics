@@ -141,7 +141,7 @@ pub enum AppEnv {
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:18081";
 pub const DEFAULT_DATABASE_URL: &str = "postgres://postgres@127.0.0.1:15481/chitty";
-pub const DEFAULT_CORS_ORIGINS: &str = "http://127.0.0.1:13000";
+pub const DEFAULT_CORS_ORIGINS: &str = "http://127.0.0.1:13020";
 
 /// Used only when `API_ENV=development` and `TOTP_ENCRYPTION_KEY` is unset. It is public (it
 /// is in the source), so it protects nothing: any other environment refuses to start without
